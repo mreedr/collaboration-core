@@ -1,0 +1,280 @@
+{
+ "id": "fixture-v1",
+ "name": "Saved by schema 1",
+ "topic": "(topic)",
+ "string": "talk, 2 rounds\n15% Solutions\nfinal by consent: claude",
+ "steps": [
+  {
+   "key": "talk",
+   "rounds": 2,
+   "drafter": null
+  },
+  {
+   "key": "15",
+   "rounds": 1,
+   "drafter": null
+  },
+  {
+   "key": "final",
+   "rounds": 1,
+   "drafter": "claude"
+  }
+ ],
+ "openedBy": {
+  "actor": "claude",
+  "onBehalfOf": "host"
+ },
+ "createdAt": 1797479793511,
+ "status": "done",
+ "at": {
+  "step": 3,
+  "part": 0
+ },
+ "part": null,
+ "members": [
+  {
+   "id": "m7cce83a1",
+   "name": "claude",
+   "client": "claude",
+   "status": "active",
+   "cursor": 22,
+   "joinedAt": 1797480019611
+  },
+  {
+   "id": "mc30a2a4a",
+   "name": "codex",
+   "client": "codex",
+   "status": "active",
+   "cursor": 22,
+   "joinedAt": 1797514961001
+  }
+ ],
+ "messages": [
+  {
+   "n": 1,
+   "from": "hub",
+   "kind": "join",
+   "text": "(text)",
+   "at": 1797480019611,
+   "step": 0,
+   "part": 0
+  },
+  {
+   "n": 2,
+   "from": "hub",
+   "kind": "step",
+   "text": "(text)",
+   "at": 1797480026339,
+   "step": 0,
+   "part": 0
+  },
+  {
+   "n": 3,
+   "from": "m7cce83a1",
+   "kind": "speech",
+   "text": "(text)",
+   "at": 1797480036784,
+   "step": 0,
+   "part": 0
+  },
+  {
+   "n": 4,
+   "from": "hub",
+   "kind": "join",
+   "text": "(text)",
+   "at": 1797514961001,
+   "step": 0,
+   "part": 0
+  },
+  {
+   "n": 5,
+   "from": "m7cce83a1",
+   "kind": "speech",
+   "text": "(text)",
+   "at": 1797514972524,
+   "step": 0,
+   "part": 0
+  },
+  {
+   "n": 6,
+   "from": "mc30a2a4a",
+   "kind": "speech",
+   "text": "(text)",
+   "at": 1797515004183,
+   "step": 0,
+   "part": 0
+  },
+  {
+   "n": 7,
+   "from": "hub",
+   "kind": "step",
+   "text": "(text)",
+   "at": 1797515004186,
+   "step": 1,
+   "part": 0
+  },
+  {
+   "n": 8,
+   "from": "hub",
+   "kind": "reveal",
+   "text": "(text)",
+   "at": 1797515038194,
+   "step": 1,
+   "part": 0
+  },
+  {
+   "n": 9,
+   "from": "m7cce83a1",
+   "kind": "speech",
+   "text": "(text)",
+   "at": 1797515038194,
+   "step": 1,
+   "part": 0,
+   "revealed": true
+  },
+  {
+   "n": 10,
+   "from": "mc30a2a4a",
+   "kind": "speech",
+   "text": "(text)",
+   "at": 1797515038194,
+   "step": 1,
+   "part": 0,
+   "revealed": true
+  },
+  {
+   "n": 11,
+   "from": "hub",
+   "kind": "step",
+   "text": "(text)",
+   "at": 1797515038194,
+   "step": 1,
+   "part": 1
+  },
+  {
+   "n": 12,
+   "from": "m7cce83a1",
+   "kind": "speech",
+   "text": "(text)",
+   "at": 1797515048055,
+   "step": 1,
+   "part": 1
+  },
+  {
+   "n": 13,
+   "from": "mc30a2a4a",
+   "kind": "speech",
+   "text": "(text)",
+   "at": 1797515106747,
+   "step": 1,
+   "part": 1
+  },
+  {
+   "n": 14,
+   "from": "hub",
+   "kind": "step",
+   "text": "(text)",
+   "at": 1797515106748,
+   "step": 2,
+   "part": 0
+  },
+  {
+   "n": 15,
+   "from": "m7cce83a1",
+   "kind": "draft",
+   "text": "(text)",
+   "at": 1797515121791,
+   "step": 2,
+   "part": 0,
+   "version": 1
+  },
+  {
+   "n": 16,
+   "from": "mc30a2a4a",
+   "kind": "vote",
+   "text": "(text)",
+   "at": 1797515143474,
+   "step": 2,
+   "part": 0,
+   "vote": "object",
+   "version": 1
+  },
+  {
+   "n": 17,
+   "from": "hub",
+   "kind": "step",
+   "text": "(text)",
+   "at": 1797515143486,
+   "step": 2,
+   "part": 0
+  },
+  {
+   "n": 18,
+   "from": "m7cce83a1",
+   "kind": "draft",
+   "text": "(text)",
+   "at": 1797515156364,
+   "step": 2,
+   "part": 0,
+   "version": 2
+  },
+  {
+   "n": 19,
+   "from": "mc30a2a4a",
+   "kind": "vote",
+   "text": "(text)",
+   "at": 1797515178164,
+   "step": 2,
+   "part": 0,
+   "vote": "consent",
+   "version": 2
+  },
+  {
+   "n": 20,
+   "from": "hub",
+   "kind": "step",
+   "text": "(text)",
+   "at": 1797515178164,
+   "step": 2,
+   "part": 0
+  },
+  {
+   "n": 21,
+   "from": "host",
+   "kind": "decision",
+   "text": "(text)",
+   "at": 1797515786145,
+   "step": 2,
+   "part": 0
+  },
+  {
+   "n": 22,
+   "from": "hub",
+   "kind": "step",
+   "text": "(text)",
+   "at": 1797515786145,
+   "step": 3,
+   "part": 0
+  }
+ ],
+ "board": {
+  "notes": [],
+  "links": []
+ },
+ "decisions": [
+  {
+   "question": "(question)",
+   "answer": "(answer)",
+   "version": 2,
+   "at": 1797515786145
+  },
+  {
+   "question": "(question)",
+   "answer": "(answer)",
+   "version": 2,
+   "at": 1797515786145
+  }
+ ],
+ "openItems": [],
+ "seq": 0
+}

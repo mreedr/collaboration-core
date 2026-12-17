@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+// Start the room server:  node app/start.mjs [--port 4450] [--db FILE] [--secure] [--tailnet]
+import { parseArgs } from 'node:util';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { startServer } from './server.mjs';
+
+const { values } = parseArgs({ options: {
+  port: { type: 'string', default: '4450' },
+  db: { type: 'string', default: new URL('../var/rooms.db', import.meta.url).pathname },
+  secure: { type: 'boolean', default: false },
+  tailnet: { type: 'boolean', default: false },
+} });
+
+let tailnet = null;
+if (values.tailnet) {
+  const ip = execFileSync('tailscale', ['ip', '-4'], { encoding: 'utf8' }).trim().split('\n')[0];
+  const self = JSON.parse(execFileSync('tailscale', ['status', '--json'], { encoding: 'utf8' })).Self;
+  tailnet = { ip, names: [self?.DNSName?.replace(/\.$/, ''), self?.HostName].filter(Boolean) };
+}
+if (values.db !== ':memory:') mkdirSync(dirname(values.db), { recursive: true });
+const server = await startServer({ db: values.db, port: Number(values.port), secure: values.secure, tailnet, log: console.error });
+console.log(`Rooms at ${server.url}  (store: ${values.db})`);
+if (server.signIn) console.log(`Sign in as host, once per browser: ${server.signIn}`);
+else console.log(tailnet ? 'Open mode on your tailnet: anyone on it can host. Use --secure to require sign-in.' : 'Open mode on loopback: anyone on this machine can host. Use --secure to require sign-in.');
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close().then(() => process.exit(0)));

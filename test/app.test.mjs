@@ -1,0 +1,254 @@
+// The room server, end to end over HTTP, with its SQLite store. Each test names the behavior it protects.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { request } from 'node:http';
+import { startServer } from '../app/server.mjs';
+
+const tmp = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rooms-'));
+  return { db: join(dir, 'rooms.db'), done: () => rmSync(dir, { recursive: true, force: true }) };
+};
+
+function client(url, token) {
+  const headers = (extra = {}) => ({ accept: 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...extra });
+  const call = async (method, path, body, raw = false) => {
+    const res = await fetch(url + path, {
+      method, headers: headers(raw || body === undefined ? {} : { 'content-type': 'application/json' }),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status, code: data.code });
+    return data;
+  };
+  return { get: (p) => call('GET', p), post: (p, b, raw) => call('POST', p, b, raw) };
+}
+
+// An agent as the invite tells it to behave: wait for its turn, take it, until the room ends.
+async function agent(url, room, name, say) {
+  const seat = await client(url).post(`/api/rooms/${room}/join`, { name });
+  const me = client(url, seat.token);
+  let cursor = 0;
+  for (;;) {
+    const out = await me.get(`/api/rooms/${room}/wait?cursor=${cursor}&until=turn&timeout=5`);
+    cursor = out.cursor;
+    if (['done', 'stopped'].includes(out.state.room.status)) return seat;
+    if (!out.state.you.turn) continue;
+    if (out.state.due.kind === 'work') await me.post(`/api/rooms/${room}/status`, 'on it', true);
+    await me.post(`/api/rooms/${room}/speak?turn=${encodeURIComponent(out.state.you.turn)}`, say(out.state), true);
+  }
+}
+
+// Protects: agents can run a whole room over HTTP from its invite, and the room survives a restart.
+test('two agents run a room over HTTP from its invite, and the room reads the same after a restart', async () => {
+  const { db, done } = tmp();
+  let server = await startServer({ db, port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'Name the ferry', string: 'talk\nwork', startWhen: 2 });
+    const invite = await (await fetch(`${server.url}/join/${id}`)).text();
+    assert.match(invite, new RegExp(`/api/rooms/${id}/join`));
+    await host.post(`/api/rooms/${id}/command`, { type: 'sketch', body: { title: 'Sign', html: '<p>The Rose</p>' } });
+    const [a] = await Promise.all([
+      agent(server.url, id, 'claude', (s) => `${s.due.kind} from claude`),
+      agent(server.url, id, 'codex', (s) => `${s.due.kind} from codex`),
+    ]);
+    const before = await host.get(`/api/rooms/${id}/read?cursor=0&limit=1000`);
+    assert.equal(before.state.room.status, 'done');
+    assert.deepEqual(before.messages.filter((m) => m.from !== 'hub').map((m) => m.text).sort(),
+      ['turns from claude', 'turns from codex', 'work from claude', 'work from codex']);
+    await assert.rejects(client(server.url).post(`/api/rooms/${id}/join`, { name: 'late' }), { status: 410 });
+
+    await server.close();
+    server = await startServer({ db, port: 0 });
+    const again = client(server.url);
+    assert.deepEqual(await again.get(`/api/rooms/${id}/read?cursor=0&limit=1000`), before);
+    assert.equal((await again.get(`/api/rooms/${id}/content?sketch=s1`)).sketch.html, '<p>The Rose</p>');
+    assert.equal((await client(server.url, a.token).get(`/api/rooms/${id}/read`)).state.you.name, 'claude', 'a token outlives a restart');
+  } finally {
+    await server.close();
+    done();
+  }
+});
+
+// Protects: the host's door is shut to other sites, and to everyone without the sign-in link when secure.
+test('the host door refuses other sites, and with --secure anyone without the sign-in link', async () => {
+  const server = await startServer({ port: 0, secure: true });
+  try {
+    const open = (headers = {}) => fetch(`${server.url}/api/rooms`, { headers: { accept: 'application/json', ...headers } });
+    assert.equal((await open()).status, 403);
+    const signIn = await fetch(server.signIn, { redirect: 'manual' });
+    const cookie = signIn.headers.get('set-cookie').split(';')[0];
+    assert.equal((await open({ cookie })).status, 200);
+    const foreign = await fetch(`${server.url}/api/rooms`, { method: 'POST', headers: { cookie, origin: 'http://evil.example', 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(foreign.status, 403);
+    // fetch drops a Host header it is given, so this request goes through node:http.
+    const rebound = await new Promise((resolve, reject) => {
+      const { port } = new URL(server.url);
+      request({ port, path: '/api/rooms', headers: { cookie, host: `evil.example:${port}` } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end();
+    });
+    assert.equal(rebound, 403, 'a rebound name is refused');
+  } finally {
+    await server.close();
+  }
+});
+
+const json = { accept: 'application/json' };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Regression: a bad cursor or limit on a wait crashed the whole server when the wait timed out.
+test('a bad wait is refused at once and the server keeps serving', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const { id } = await client(server.url).post('/api/rooms', { topic: 'T', string: 'talk' });
+    for (const q of ['cursor=abc', 'limit=0&rev=999', 'limit=-1&rev=999']) {
+      assert.equal((await fetch(`${server.url}/api/rooms/${id}/wait?${q}&timeout=0.05`, { headers: json })).status, 400, q);
+    }
+    await sleep(100);
+    assert.equal((await fetch(`${server.url}/api/rooms`, { headers: json })).status, 200);
+  } finally { await server.close(); }
+});
+
+// Regression: disconnecting a member who was waiting failed the host's request and later crashed the server.
+test('disconnecting a waiting member answers the host and the room keeps going', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk, 3 rounds', startWhen: 2 });
+    const a = await host.post(`/api/rooms/${id}/join`, { name: 'a' });
+    const b = await host.post(`/api/rooms/${id}/join`, { name: 'b' });
+    const waiting = fetch(`${server.url}/api/rooms/${id}/wait?until=turn&timeout=0.3`, { headers: { ...json, authorization: `Bearer ${b.token}` } });
+    const other = client(server.url, a.token).get(`/api/rooms/${id}/wait?until=change&timeout=5`);
+    await sleep(50);
+    await host.post(`/api/rooms/${id}/command`, { type: 'disconnect', body: { member: b.member } });
+    assert.notEqual((await other).revision, undefined, 'the other waiter is woken');
+    assert.equal((await waiting).status, 403, 'the removed member is told');
+    await sleep(400);
+    assert.equal((await host.get(`/api/rooms/${id}/read`)).state.due.waitingOn[0].name, 'a');
+  } finally { await server.close(); }
+});
+
+// Regression: a turn timer that fired a moment early was refused and never armed again.
+test('a turn timer that fires early still skips the turn', async () => {
+  // The timer is armed by one reading of the clock and fires when a later reading is still
+  // short of the deadline, as Node's timers can by a millisecond.
+  let lag = 0;
+  const server = await startServer({ port: 0, now: () => Date.now() - lag });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk', startWhen: 2, turnMinutes: 0.001 });
+    await host.post(`/api/rooms/${id}/join`, { name: 'a' });
+    await host.post(`/api/rooms/${id}/join`, { name: 'b' });
+    lag = 20;
+    await sleep(150);
+    const read = await host.get(`/api/rooms/${id}/read?limit=1000`);
+    assert.ok(read.messages.some((m) => /turn timer skipped a/i.test(m.text)), 'a is skipped');
+  } finally { await server.close(); }
+});
+
+// Regression: a member could take the name "host" and pass for the host in the transcript.
+test('a member cannot take the host\'s name', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk' });
+    for (const name of ['host', 'Host', 'HUB']) await assert.rejects(host.post(`/api/rooms/${id}/join`, { name }), { status: 400 }, name);
+  } finally { await server.close(); }
+});
+
+// Regression: a page watching an ended room was answered at once, forever, in a tight loop.
+test('a watcher of an ended room waits for a change', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk' });
+    await host.post(`/api/rooms/${id}/command`, { type: 'control', body: { action: 'stop' } });
+    const { revision } = await host.get(`/api/rooms/${id}/read`);
+    const started = Date.now();
+    await host.get(`/api/rooms/${id}/wait?rev=${revision}&timeout=0.3`);
+    assert.ok(Date.now() - started >= 250);
+  } finally { await server.close(); }
+});
+
+// Regression: old sign-in links stayed valid forever, and a stale cookie locked an open server's page out.
+test('a restart retires old sign-in links, and an open server ignores a stale cookie', async () => {
+  const { db, done } = tmp();
+  let server = await startServer({ db, port: 0, secure: true });
+  try {
+    const old = server.signIn;
+    const cookie = `room_host=${old.split('/login/')[1]}`;
+    await server.close();
+    server = await startServer({ db, port: 0, secure: true });
+    assert.equal((await fetch(old.replace(/:\d+\//, `:${server.port}/`), { redirect: 'manual' })).status, 403);
+    await server.close();
+    server = await startServer({ db: ':memory:', port: 0 });
+    assert.equal((await fetch(`${server.url}/api/rooms`, { headers: { ...json, cookie } })).status, 200);
+    assert.equal((await fetch(`${server.url}/api/rooms`, { method: 'POST', headers: { ...json, origin: 'null', 'content-type': 'application/json' }, body: '{}' })).status, 403, 'an opaque origin is refused, not an error');
+  } finally { await server.close(); done(); }
+});
+
+// Regression: a command whose token file was missing sent "Bearer " with nothing after it, and an
+// open server took it for the host, so an agent could act as the host without knowing it.
+test('an empty token is refused, not taken for the host', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const { id } = await client(server.url).post('/api/rooms', { topic: 'T', string: 'talk' });
+    for (const authorization of ['Bearer ', 'Bearer']) {
+      const res = await fetch(`${server.url}/api/rooms/${id}/command`, {
+        method: 'POST', headers: { authorization, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ type: 'control', body: { action: 'stop' } }),
+      });
+      assert.equal(res.status, 401, authorization);
+    }
+    assert.equal((await client(server.url).get(`/api/rooms/${id}/read`)).state.room.status, 'gathering');
+  } finally { await server.close(); }
+});
+
+// Protects: the host can delete a room for good, but not one its members are still in.
+test('the host deletes a stopped room for good, and not a room members are in', async () => {
+  const { db, done } = tmp();
+  let server = await startServer({ db, port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk' });
+    const { token } = await host.post(`/api/rooms/${id}/join`, { name: 'a' });
+    await assert.rejects(host.post(`/api/rooms/${id}/delete`), { status: 409 });
+    await assert.rejects(client(server.url, token).post(`/api/rooms/${id}/delete`), { status: 403 });
+    await host.post(`/api/rooms/${id}/command`, { type: 'control', body: { action: 'stop' } });
+    await host.post(`/api/rooms/${id}/delete`);
+    assert.deepEqual((await host.get('/api/rooms')).map((r) => r.id), []);
+    await assert.rejects(client(server.url, token).get(`/api/rooms/${id}/read`), { status: 404 });
+    await server.close();
+    server = await startServer({ db, port: 0 });
+    assert.deepEqual(await client(server.url).get('/api/rooms'), []);
+    await assert.rejects(client(server.url).get(`/api/rooms/${id}/read`), { status: 404 });
+  } finally { await server.close(); done(); }
+});
+
+// Regression: a steer an agent saw in a read between turns was gone from its next turn's text,
+// so an agent busy with its partner's findings could build on without ever answering it.
+test('a host steer stays at the top of a member\'s turns until it speaks', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk, 2 rounds', startWhen: 2 });
+    const a = client(server.url, (await host.post(`/api/rooms/${id}/join`, { name: 'a' })).token);
+    const bSeat = await host.post(`/api/rooms/${id}/join`, { name: 'b' });
+    const b = client(server.url, bSeat.token);
+    const text = async (path) => (await fetch(server.url + path + (path.includes('?') ? '&' : '?') + 'as=text', { headers: { authorization: `Bearer ${bSeat.token}` } })).text();
+    await host.post(`/api/rooms/${id}/command`, { type: 'steer', body: { text: 'Make it export a video.' } });
+    const { cursor } = await b.get(`/api/rooms/${id}/read`);
+    const turn = (await a.get(`/api/rooms/${id}/read`)).state.you.turn;
+    await a.post(`/api/rooms/${id}/speak?turn=${encodeURIComponent(turn)}`, 'a speaks', true);
+    const before = await text(`/api/rooms/${id}/read?cursor=${cursor}`);
+    assert.match(before, /Make it export a video\.[\s\S]*YOUR TURN/);
+    const next = (await b.get(`/api/rooms/${id}/read`)).state.you.turn;
+    await b.post(`/api/rooms/${id}/speak?turn=${encodeURIComponent(next)}`, 'b answers the steer', true);
+    const turn2 = (await a.get(`/api/rooms/${id}/read`)).state.you.turn;
+    await a.post(`/api/rooms/${id}/speak?turn=${encodeURIComponent(turn2)}`, 'a again', true);
+    const { cursor: c2 } = await b.get(`/api/rooms/${id}/read`);
+    assert.doesNotMatch(await text(`/api/rooms/${id}/read?cursor=${c2}`), /export a video/);
+  } finally { await server.close(); }
+});

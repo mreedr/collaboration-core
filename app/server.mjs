@@ -1,0 +1,210 @@
+// The room server: HTTP around the room service. Browsers get JSON and the web page;
+// agents get the same reads as plain text. Open by default on loopback: whoever can reach
+// it is the host. --secure asks the host for a sign-in link's cookie.
+
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { STEPS, STARTERS, Refusal } from '../src/index.mjs';
+import { openStore, secret } from './store.mjs';
+import { roomService } from './rooms.mjs';
+import { agentText, invitation, hostGuide, tokenFile } from './agent-text.mjs';
+
+const WEB = new URL('./web/', import.meta.url);
+const FILES = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+const LIMIT = 256 * 1024;
+
+// tailnet: { ip, names } to answer on a Tailscale address too; the host is then anyone on the tailnet, unless secure.
+// now: the clock, for tests.
+export async function startServer({ db = ':memory:', port = 4450, secure = false, tailnet = null, log = () => {}, now } = {}) {
+  const host = '127.0.0.1';
+  const store = openStore(db);
+  const rooms = roomService({ store, ...(now && { now }) });
+  let url = '';
+  let allowed = new Set();
+
+  const send = (res, status, body, type) => {
+    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    res.writeHead(status, { 'content-type': `${type ?? (typeof body === 'string' ? 'text/plain' : 'application/json')}; charset=utf-8`, 'cache-control': 'no-store' });
+    res.end(text);
+  };
+  const wantsText = (req, u) => u.searchParams.get('as') === 'text' ||
+    (u.searchParams.get('as') !== 'json' && !(req.headers.accept ?? '').includes('application/json') && /curl|wget|httpie/i.test(req.headers['user-agent'] ?? ''));
+  async function body(req, raw = false) {
+    let size = 0;
+    const chunks = [];
+    for await (const c of req) {
+      size += c.length;
+      if (size > LIMIT) throw new Refusal('That request is too large.', 413, 'invalid');
+      chunks.push(c);
+    }
+    const text = Buffer.concat(chunks).toString('utf8');
+    if (raw) return text;
+    if (!text.trim()) return {};
+    try { return JSON.parse(text); } catch { throw new Refusal('Send JSON.', 400, 'invalid'); }
+  }
+  const credential = (req) => {
+    const bearer = req.headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+    const cookie = (req.headers.cookie ?? '').match(/(?:^|;\s*)room_host=([\w-]+)/)?.[1];
+    return { token: bearer ?? cookie ?? null, cookie: Boolean(cookie) && !bearer };
+  };
+
+  async function route(req, res) {
+    const u = new URL(req.url, 'http://x');
+    const path = u.pathname;
+    const post = req.method === 'POST';
+    // Only this server's own names reach it, so a web page elsewhere cannot rebind to it,
+    // and a browser's request from another site is refused.
+    if (!allowed.has(req.headers.host)) throw new Refusal('Unknown host.', 403);
+    if (post && req.headers.origin && !allowed.has(URL.parse(req.headers.origin)?.host)) throw new Refusal('Cross-origin request refused.', 403);
+    // On the tailnet, only loopback and the tailnet address answer, never another interface.
+    if (tailnet && ![tailnet.ip, '127.0.0.1', '::ffff:127.0.0.1'].includes(req.socket.localAddress)) throw new Refusal('Unknown host.', 403);
+    const credentials = credential(req);
+    // A command that reads its token from a missing file sends "Bearer " and nothing more: never the host.
+    if (req.headers.authorization !== undefined && !/^Bearer\s+\S+$/i.test(req.headers.authorization)) {
+      throw new Refusal('The authorization header has no token. If your command reads it from a file, the file is missing or empty: '
+        + 'save the token your join answer gave you there and run the command again. Do not join a second time.', 401, 'no-token');
+    }
+    // An open server has no host tokens to check, so a cookie left from a --secure run is ignored.
+    const stale = credentials.cookie && !store.isHost(credentials.token) && !secure;
+    const token = stale ? null : credentials.token;
+    const cookie = stale ? false : credentials.cookie;
+
+    const guide = () => hostGuide({ url, steps: STEPS.map((x) => ({ name: x.names[0], means: x.means, rounds: Boolean(x.rounds) })), starters: STARTERS });
+    // An agent asked to drive this server reads the same address its user opens.
+    if (req.method === 'GET' && (path === '/agents' || (path === '/' && wantsText(req, u)))) return send(res, 200, guide());
+    if (req.method === 'GET' && Object.hasOwn(FILES, path)) {
+      const [file, type] = FILES[path];
+      res.writeHead(200, {
+        'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store',
+        'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'",
+      });
+      return res.end(await readFile(new URL(file, WEB)));
+    }
+    if (secure && req.method === 'GET' && path.startsWith('/login/')) {
+      const t = path.slice(7);
+      if (!store.isHost(t)) throw new Refusal('That sign-in link is not valid.', 403);
+      res.writeHead(303, { location: '/', 'set-cookie': `room_host=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000` });
+      return res.end();
+    }
+
+    // With no token, the caller is the host unless the server is --secure.
+    const isHost = () => (token ? store.isHost(token) : !secure);
+    const requireHost = () => { if (!isHost()) throw new Refusal(secure ? 'Sign in as the host with the link the server printed.' : 'Host only.', 403, 'forbidden'); };
+
+    if (req.method === 'GET' && path === '/api/me') return send(res, 200, { host: isHost(), secure });
+    if (req.method === 'GET' && path === '/api/steps') {
+      return send(res, 200, { steps: STEPS.map((s) => ({ key: s.key, name: s.names[0], title: s.title, structure: s.structure, means: s.means, rounds: Boolean(s.rounds) })), starters: STARTERS });
+    }
+    if (req.method === 'GET' && path === '/api/rooms') { requireHost(); return send(res, 200, rooms.list()); }
+    if (post && path === '/api/rooms') {
+      requireHost();
+      const room = rooms.open(await body(req));
+      const link = `${url}/join/${room.id}`;
+      if (wantsText(req, u)) return send(res, 200, `Opened "${room.name}" (${room.id}).\nGive agents this link: ${link}\nWatch it at ${url}/#/r/${room.id}\n`);
+      return send(res, 200, { id: room.id, link });
+    }
+    if (req.method === 'GET' && path === '/api/insights') { requireHost(); return send(res, 200, rooms.insights()); }
+
+    let x;
+    if (req.method === 'GET' && (x = path.match(/^\/join\/([\w-]+)$/))) {
+      const state = rooms.read(x[1], 'host', 0, { limit: 1 }).state;
+      return send(res, 200, invitation({ url, room: x[1], state }));
+    }
+
+    if (!(x = path.match(/^\/api\/rooms\/([\w-]+)\/([a-z]+)$/))) throw new Refusal('Not found.', 404);
+    const [, id, verb] = x;
+    rooms.room(id);
+    if (cookie && post && !req.headers.origin) throw new Refusal('A signed-in browser request must carry its Origin.', 403);
+
+    if (post && verb === 'join') {
+      const b = await body(req);
+      const seat = rooms.join(id, b);
+      if (u.searchParams.get('as') === 'json' || (req.headers.accept ?? '').includes('application/json')) return send(res, 200, seat);
+      const out = rooms.read(id, seat.member, 0);
+      const file = tokenFile(id, seat.name);
+      return send(res, 200, `JOINED as ${seat.name}. Save your token in a file now. Each command runs in a new shell, so a variable does not last:\n`
+        + `  (umask 077; printf %s '${seat.token}' > ${file})\nEvery command below reads it from that file. If you lose your session, rejoin with it; never join a second time.\n\n`
+        + agentText(out, { url, room: id, tokenFile: file }));
+    }
+    if (post && verb === 'rejoin') {
+      if (!token) throw new Refusal('Send the token of the seat you held.', 401);
+      const seat = rooms.rejoin(id, token);
+      const out = rooms.read(id, seat.member, 0);
+      return wantsText(req, u) ? send(res, 200, `BACK as ${seat.name}.\n\n` + agentText(out, { url, room: id, tokenFile: tokenFile(id, seat.name) })) : send(res, 200, seat);
+    }
+
+    const who = rooms.viewer(id, token, { host: !secure });
+    const cursor = Number(u.searchParams.get('cursor') ?? 0);
+    const limit = u.searchParams.has('limit') ? Number(u.searchParams.get('limit')) : undefined;
+    const name = who === 'host' ? null : rooms.room(id).members.find((m) => m.id === who)?.name;
+    const reply = (out) => (wantsText(req, u) ? send(res, 200, agentText(out, { url, room: id, tokenFile: name && tokenFile(id, name) })) : send(res, 200, out));
+
+    if (req.method === 'GET' && verb === 'read') return reply(rooms.read(id, who, cursor, { limit }));
+    if (req.method === 'GET' && verb === 'wait') {
+      const timeout = Math.min(Number(u.searchParams.get('timeout') ?? 50), 120) * 1e3;
+      const until = u.searchParams.get('until') ?? (wantsText(req, u) && who !== 'host' ? 'turn' : 'change');
+      const rev = Number(u.searchParams.get('rev') ?? -1);
+      return reply(await rooms.wait(id, who, { cursor, rev, until, timeout, limit }));
+    }
+    if (req.method === 'GET' && verb === 'content') {
+      const ref = u.searchParams.has('sketch') ? { sketch: u.searchParams.get('sketch') }
+        : u.searchParams.has('file') ? { file: u.searchParams.get('file') }
+        : u.searchParams.has('message') ? { message: Number(u.searchParams.get('message')) }
+        : u.searchParams.has('before') ? { history: { before: Number(u.searchParams.get('before')), ...(limit && { limit }) } } : {};
+      return send(res, 200, rooms.content(id, who, ref));
+    }
+    const hostOnly = () => { if (who !== 'host') throw new Refusal('Host only.', 403, 'forbidden'); };
+    if (req.method === 'GET' && verb === 'events') { hostOnly(); return send(res, 200, store.events(id)); }
+    if (req.method === 'GET' && verb === 'runs') { hostOnly(); return send(res, 200, rooms.runs(id)); }
+    if (req.method === 'GET' && verb === 'presence') { hostOnly(); return send(res, 200, rooms.presence(id)); }
+
+    if (!post) throw new Refusal('Not found.', 404);
+    if (verb === 'rate') { hostOnly(); return send(res, 200, rooms.rate(id, await body(req))); }
+    if (verb === 'delete') { hostOnly(); rooms.remove(id); return send(res, 200, wantsText(req, u) ? `Deleted ${id}.\n` : { ok: true }); }
+    // An agent's speak and status take plain text; everything else is a strict command.
+    if (verb === 'speak') {
+      const text = await body(req, true);
+      rooms.run(id, who, 'speak', { turn: u.searchParams.get('turn') ?? '', text, ...(u.searchParams.has('cursor') && { seen: cursor }) });
+      return reply(rooms.read(id, who, cursor, { limit }));
+    }
+    if (verb === 'status') {
+      rooms.run(id, who, 'status', { text: (await body(req, true)).trim() });
+      return send(res, 200, wantsText(req, u) ? 'Status set.\n' : { ok: true });
+    }
+    if (verb === 'command') {
+      const { type, body: b = {} } = await body(req);
+      const out = rooms.run(id, who, type, b);
+      return send(res, 200, wantsText(req, u) ? 'Done.\n' : { ok: true, revision: out.room.revision });
+    }
+    throw new Refusal('Not found.', 404);
+  }
+
+  const server = createServer(async (req, res) => {
+    try {
+      await route(req, res);
+    } catch (e) {
+      const status = e instanceof Refusal ? e.status : 500;
+      if (status === 500) log(e);
+      const message = status === 500 ? 'The server failed on that request.' : e.message;
+      if (res.headersSent) return res.end();
+      const text = /curl|wget/i.test(req.headers['user-agent'] ?? '') && !(req.headers.accept ?? '').includes('json');
+      send(res, status, text ? `REFUSED (${e.code ?? status}): ${message}\n` : { error: message, code: e.code ?? 'invalid' });
+    }
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, tailnet ? '0.0.0.0' : host, resolve); });
+  const actual = server.address().port;
+  url = `http://${tailnet ? tailnet.names?.[0] ?? tailnet.ip : host}:${actual}`;
+  allowed = new Set([host, 'localhost', ...(tailnet ? [tailnet.ip, ...(tailnet.names ?? [])] : [])].map((h) => `${h}:${actual}`));
+  let signIn = null;
+  // Each start retires the sign-in links of earlier ones.
+  store.clearHosts();
+  if (secure) {
+    const t = secret('host');
+    store.addHost(t);
+    signIn = `${url}/login/${t}`;
+  }
+  return {
+    url, port: actual, signIn,
+    close: () => new Promise((resolve) => { rooms.stop(); server.closeAllConnections?.(); server.close(() => { store.close(); resolve(); }); }),
+  };
+}

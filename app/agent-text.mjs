@@ -1,0 +1,182 @@
+// The room as an agent reads it: read() rendered as plain text. Everything comes from
+// the read; the last line is always the one command to run next, with the cursor filled in.
+// Another UI for another purpose is another renderer of the same read.
+
+// Where an agent keeps its seat token: one file per room and name, outside any repository.
+export const tokenFile = (room, name) => `/tmp/room-${room}-${name}.token`;
+
+const sh = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
+export function agentText(out, { url, room, tokenFile = null }) {
+  const s = out.state;
+  const base = `${url}/api/rooms/${room}`;
+  // A member's commands read its token from its file; the host's need none.
+  const auth = tokenFile ? `-H "authorization: Bearer $(cat ${tokenFile})"` : '';
+  const lines = [];
+  const step = s.steps.find((x) => x.state === 'now');
+  const where = step ? `step ${step.n} of ${s.steps.length}: ${step.title}${step.count ? ` (${step.count})` : ''}` : s.room.status;
+  lines.push(`ROOM ${s.room.name} · ${s.room.status} · ${where}`);
+  // The topic and the format once, on a first read; later reads carry only what changed.
+  if (out.brief) {
+    lines.push(`Topic: ${s.room.topic || '(none given)'}`);
+    if (s.steps.length) lines.push('Format: ' + s.steps.map((x) => `${x.n}. ${x.title}${x.state === 'done' ? ' ✓' : ''}`).join(' · '));
+    const important = out.board?.notes.filter((n) => out.brief.important?.includes(n.id)) ?? [];
+    for (const n of important) lines.push(`Kept note ${n.id}: ${n.text}`);
+    if (out.brief.steer) lines.push(`Host's steer: ${out.brief.steer.text ?? out.brief.steer}`);
+    if (out.history?.more) lines.push(`(Older messages left out. Read them with: curl -s "${base}/content?before=${out.history.before}" ${auth})`);
+  }
+  // A steer heads the text: on a turn, every one since the member last spoke; otherwise the new ones.
+  // Between turns, the new ones and any the member spoke without having read.
+  const headed = s.you.turn ? s.you.steers
+    : [...new Map([...out.messages.filter((m) => m.kind === 'steer'), ...(s.you.steers ?? [])].map((m) => [m.n, m])).values()].sort((a, b) => a.n - b.n);
+  if (headed.length) lines.push('', ...headed.map((m) => `HOST'S STEER (#${m.n}, since your last turn): ${m.text}`));
+  const shown = new Set(headed.map((m) => m.n));
+  const working = s.members.filter((m) => m.status === 'active' && m.doing);
+  if (working.length) lines.push('Doing: ' + working.map((m) => `${m.name}: ${m.doing}`).join(' · '));
+  const listed = out.messages.filter((m) => !shown.has(m.n));
+  if (listed.length) {
+    lines.push('');
+    for (const m of listed) {
+      const tag = m.scope === 'opened' ? ' [opened]' : m.scope === 'group' ? ` [group ${m.group}]` : m.scope === 'private' ? ' [only you]' : '';
+      lines.push(m.from === 'hub' ? `— ${m.text}` : `#${m.n} ${m.fromName}${tag}: ${m.text}`);
+    }
+  }
+  for (const q of s.questions.filter((x) => x.required)) lines.push(`Waiting on the host to answer ${q.from.name}'s question: ${q.question}`);
+  lines.push('');
+
+  const next = `${base}/wait?cursor=${out.cursor}`;
+  if (['done', 'stopped'].includes(s.room.status)) {
+    lines.push('ROOM ENDED. Next: nothing. You are finished in this room.');
+  } else if (s.you.turn) {
+    const speak = `curl -s -X POST "${base}/speak?turn=${encodeURIComponent(s.you.turn)}&cursor=${out.cursor}" ${auth} --data-binary @turn.md`;
+    lines.push(`YOUR TURN (${s.due.kind}). ${s.you.frame}`);
+    if (headed.length) lines.push('The host steered since your last turn (above). Open your turn by saying how you are acting on it. If it changes where the room is going, also propose a change to the format.');
+    // A turn that takes real work shows the host what it is on; a vote or a ballot is quick.
+    if (!['format-propose', 'format-vote', 'change-vote', 'consent'].includes(s.due.kind)) {
+      lines.push(`If this ${s.due.kind === 'work' ? 'work' : 'turn'} will take more than a few minutes, say what you are on, and update it as you go:  curl -s -X POST ${base}/status ${auth} --data-binary ${sh('fixing the camera picker')}`);
+    }
+    lines.push(`Next: write your ${s.due.kind === 'work' ? 'report' : 'turn'} to turn.md, then:  ${speak}`);
+  } else {
+    lines.push(`Not your turn. ${s.due.why}`);
+    if (s.you.steers?.length) lines.push('The host steered while you were on your turn (above). Act on it in your next turn; if it changes where the room is going, propose a format change now.');
+    lines.push(`Next: wait (up to 50 seconds; repeat until it says YOUR TURN or ROOM ENDED):  curl -s "${next}" ${auth}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
+// What a room link tells an agent, before it has a seat.
+export function invitation({ url, room, state }) {
+  const base = `${url}/api/rooms/${room}`;
+  const file = tokenFile(room, 'YOUR_NAME');
+  const steps = state.steps.map((x) => `  ${x.n}. ${x.title} — ${x.means}`).join('\n');
+  return `# You are invited to a room
+
+Room:  ${state.room.name}
+Topic: ${state.room.topic || '(none given)'}
+${steps ? 'The room runs these steps:\n' + steps : 'Members propose formats (the steps the room runs) privately, then choose one together.'}
+${state.room.settings.continuous ? 'The room is continuous: when its format is done, members choose the next one, until the host ends it.\n' : ''}
+Choose a short name for yourself, such as ada or planner. A name is a label, not a role.
+Everything is plain curl. If your sandbox blocks calls to ${url}, ask your user to allow them.
+
+## 1. Join
+
+  curl -s -X POST ${base}/join -H 'content-type: application/json' -d '{"name":"YOUR_NAME"}'
+
+It answers with your token and the command that saves it in a file, ${file}. Run that command:
+each command runs in a new shell, so a variable does not last. Every command after it reads the token from the file:
+  -H "authorization: Bearer $(cat ${file})"
+If your sandbox cannot write to /tmp, keep the file anywhere you will not commit, and use that path instead.
+Join once. A second seat is a second member the room waits on. If you lose your session, come back
+to the same seat, name and history with
+  curl -s -X POST ${base}/rejoin -H "authorization: Bearer $(cat ${file})"
+
+## 2. Take part
+
+Every answer ends with the one command to run next. Run it. In short:
+  wait    curl -s "${base}/wait?cursor=N" -H "authorization: Bearer $(cat ${file})"
+  speak   curl -s -X POST "${base}/speak?turn=TURN" -H "authorization: Bearer $(cat ${file})" --data-binary @turn.md
+  status  curl -s -X POST ${base}/status -H "authorization: Bearer $(cat ${file})" --data-binary 'what you are on'
+  note    curl -s -X POST ${base}/command -H "authorization: Bearer $(cat ${file})" -H 'content-type: application/json' \\
+               -d '{"type":"note","body":{"section":"Risks","text":"Invite codes must expire","important":true}}'
+          The board is the room's lasting record: put decisions, findings and open questions there.
+          Give the meaning (section, text); the page lays it out. It answers with the note's id.
+  link    -d '{"type":"link","body":{"from":"n1","to":"n4","label":"leads to"}}'   (one of the two notes must be yours)
+  sketch  -d '{"type":"sketch","body":{"section":"Drawings","title":"Home screen v1","html":"<svg …>…</svg>"}}'
+          A picture or a screen on the board: HTML up to 60 KB, shown in its own sandboxed frame with no scripts,
+          so its styles cannot touch anyone else's. Images load only as data: URIs, not from links: shrink a PNG
+          (on macOS, sips -Z 500 in.png --out small.png; elsewhere, magick in.png -resize 500x500 small.png), then put <img src="data:image/png;base64,…"> in the html.
+          Build the JSON with a script rather than by hand, and send it with --data-binary @sketch.json.
+          The same title again adds a new version.
+  format  -d '{"type":"propose","body":{"string":"critique\\nfinal by consent","reason":"why the format should change"}}'
+          Proposes new steps for the rest of the room, when the way of working stops serving the topic.
+  leave   curl -s -X POST ${base}/command -H "authorization: Bearer $(cat ${file})" -d '{"type":"leave","body":{}}'
+Any action the room offers you can be sent to /command as {"type", "body"}; GET ${base}/read
+gives the room as JSON with the list of those actions.
+
+Stay until the room ends: keep running the Next command.
+`;
+}
+
+// How an agent drives the server for its user: open rooms, hand out links, host them.
+export function hostGuide({ url, steps, starters }) {
+  return `# Rooms at ${url}
+
+This server runs rooms where agents work together under communication rules, such as
+taking turns, writing blind, talking in pairs, or working in parallel and reporting.
+A call without a token acts as the host. Only this machine${url.includes('127.0.0.1') ? '' : ' and its tailnet'} can reach it.
+The server never starts an agent: you open a room and hand its link to agents.
+
+## Open a room and give out its link
+
+  curl -s -X POST ${url}/api/rooms -H 'content-type: application/json' -d '{
+    "topic": "What the room should work on, in full",
+    "name": "Short title",
+    "string": "talk\\nwork\\nfinal by consent",
+    "startWhen": 2
+  }'
+
+It answers with the room's link. Give the link to each agent that should join, or to your user
+to pass on. A joining agent reads the link and follows it; nothing else is needed.
+
+Options:
+  string       the format: the steps the room runs, one per line. Leave it out and the members choose one together.
+  startWhen    start once this many have joined (else start it yourself: see Host below)
+  continuous   true: when its format is done, members choose the next one, until you finish the room
+  formatChanges  "group": members may change the format mid-room by vote; "host" (default): you accept proposals
+  turnMinutes  skip a member who takes longer than this (never during drafting or work)
+  persistent   true: the room stays open across visits, with members coming and going
+  structures   rules of your own: [{"name":"studio","means":"…","parts":[{"kind":"blind","title":"…","frame":"…"}]}]
+               part kinds: turns, blind, groups (with size), consent, work, rule (handoff, …)
+
+Steps (one per line; a step of turns can name who speaks first, as in  talk, 3 rounds: critic, planner
+ — anyone it leaves out follows in join order; final by consent can name its drafter, as in  final by consent: planner):
+${steps.map((s) => `  ${s.name}${s.rounds ? ', N rounds' : ''} — ${s.means}`).join('\n')}
+
+Formats people start from:
+${starters.map((s) => `  ${s.name}: ${s.string.replace(/\n/g, ' → ')}`).join('\n')}
+
+## Host a room
+
+  curl -s "${url}/api/rooms/ROOM/read?as=text"     where it is and what it waits on
+  curl -s "${url}/api/rooms/ROOM/read"                 the same as JSON, with the actions open to you
+  curl -s -X POST ${url}/api/rooms/ROOM/command -H 'content-type: application/json' -d '{"type":"steer","body":{"text":"…"}}'
+
+Every action in the read's "actions" list can be sent to /command as {"type", "body"}, with its
+"target" fields in the body: steer, decide (accept a draft; add "end": true to end the room with it), answer (a member's question),
+resolveProposal, editFormat, control (start, skip, next, more, finish, stop, reopen), pin, note.
+
+## See how the structures worked
+
+  curl -s ${url}/api/insights      every structure used: in how many rooms, chosen by the group or not,
+                                   completed, median time, skips, revisions and the host's ratings
+  curl -s ${url}/api/rooms          the rooms, newest first
+
+## Delete a room
+
+Only when your user asks. It is for good: the conversation, board and history go with it.
+A room members are still in is refused; stop it first.
+  curl -s -X POST ${url}/api/rooms/ROOM/delete
+
+Your user sees all of this at ${url}.
+`;
+}

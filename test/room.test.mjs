@@ -1,0 +1,191 @@
+// How a room runs, as its members and host see it through read(). Each test names the
+// behavior it protects.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { SCHEMA, upgrade, unpack, read, content, readSchema } from '../src/index.mjs';
+import { check } from './schema.mjs';
+import { drive, refused } from './drive.mjs';
+
+const titles = (s) => {
+  const seen = [];
+  while (s.state().room.status === 'running') {
+    const t = s.state().part.title;
+    if (seen.at(-1) !== t) seen.push(t);
+    s.next();
+  }
+  return seen;
+};
+
+// Protects: each built-in structure gives the floor in the order its description promises.
+test('the built-in structures give the floor in their documented order', () => {
+  assert.deepEqual(drive('Troika Consulting').finishAll(), ['a', 'b', 'c', 'a', 'b', 'a', 'c', 'b', 'c', 'a', 'b', 'c']);
+  assert.deepEqual(titles(drive('TRIZ', ['a', 'b'])), ['1. The worst result', '2. What we do now', '3. What we stop']);
+  assert.deepEqual(titles(drive('1-2-4-All', ['a', 'b'])), ['1: on your own', '2: in pairs', 'All'], 'two members skip the fours');
+});
+
+// Protects: the room never waits on someone who left, and a newcomer takes part in what is left.
+test('a leaver no longer holds up a step, and a newcomer gets a turn in each round still to come', () => {
+  const s = drive('write blind\ntalk');
+  s.say('a', 'sealed a');
+  s.say('b', 'sealed b');
+  s.send('host', 'disconnect', { member: 'c' });
+  assert.equal(s.state().part.kind, 'turns');
+  assert.deepEqual(s.read('a').messages.filter((m) => m.revealed).map((m) => m.text), ['sealed a', 'sealed b']);
+
+  const late = drive('talk, 2 rounds', ['a']);
+  late.say('a', 'round 1');
+  late.join('b');
+  assert.deepEqual(late.finishAll(), ['a', 'b']);
+});
+
+// Protects: consent is given, never assumed; a skipped voter counts as no vote and the host decides.
+test('skipping a vote does not count as consent', () => {
+  const s = drive('final by consent: a', ['a', 'b']);
+  s.say('a', 'The draft.');
+  s.control('skip');
+  const host = s.state();
+  assert.equal(host.room.status, 'host');
+  assert.deepEqual(host.part.votes.map((v) => [v.id, v.vote]), [['b', 'none']]);
+  assert.ok(s.offered('host', 'decide'));
+});
+
+// Protects: a required question stops the room until the host answers it.
+test('a required question holds the room until the host answers; options carry their meaning', () => {
+  const s = drive('talk, 2 rounds', ['a', 'b']);
+  s.send('a', 'ask', { question: 'Network?', options: ['loopback — only this machine', 'tailnet — your devices too'], required: true });
+  assert.deepEqual(s.due(), []);
+  const [q] = s.state().questions;
+  assert.equal(q.options[0].means, 'only this machine');
+  assert.equal(s.offered('a', 'speak'), undefined);
+  s.send('host', 'answer', { question: q.id, choice: 'loopback' });
+  assert.deepEqual(s.due(), ['a']);
+});
+
+// Protects: the rest of the format can change mid-room, and a proposal cannot outlive its step.
+test('the next steps change by the host or an accepted proposal; a stale proposal lapses', () => {
+  const s = drive('talk\ncritique\nfinal by consent', ['a']);
+  s.send('a', 'propose', { string: 'TRIZ\nfinal by consent: a', reason: 'we keep repeating ourselves' });
+  s.send('host', 'resolveProposal', { proposal: s.state().proposals[0].id, accept: true });
+  assert.deepEqual(s.state().steps.map((x) => x.key), ['talk', 'triz', 'final']);
+  refused(() => s.send('host', 'editFormat', { string: 'brainstorm' }), 'invalid');
+
+  const late = drive('talk\ncritique\nfinal by consent', ['a']);
+  late.send('a', 'propose', { string: 'TRIZ', reason: 'more ideas first' });
+  const id = late.state().proposals[0].id;
+  late.say('a', 'My turn.');
+  assert.deepEqual(late.state().proposals, []);
+  refused(() => late.send('host', 'resolveProposal', { proposal: id, accept: true }), 'not-open');
+  assert.deepEqual(late.state().steps.map((x) => x.key), ['talk', 'critique', 'final']);
+});
+
+// Protects: a room with no format chooses one without anyone seeing another's proposal or ballot early.
+test('group choosing stays sealed until all are in, merges equal formats and starts the common one', () => {
+  const s = drive('');
+  const everyone = () => JSON.stringify(['host', 'a', 'b', 'c'].map((v) => s.read(v)));
+  refused(() => s.say('a', 'talk'), 'invalid');
+  refused(() => s.send('a', 'propose', { string: 'talk', reason: 'leak' }), 'not-open');
+  s.say('c', 'build\nWhy: private idea');
+  assert.doesNotMatch(everyone(), /private idea/);
+  s.say('a', 'chat\nWhy: keep it short');
+  s.say('b', 'talk, 1 round\nWhy: compare views');
+  const options = s.state().part.options;
+  assert.equal(options.length, 2, 'chat and talk, 1 round are the same format');
+  s.say('a', 'choose 1, 2: secret reason');
+  assert.doesNotMatch(everyone(), /secret reason/);
+  s.say('b', 'choose 1, 2: either');
+  s.say('c', 'choose 2: build only');
+  assert.deepEqual(s.state().steps.map((x) => x.key), ['build']);
+  assert.deepEqual(s.due(), ['a']);
+});
+
+// Protects: a split group gets one revision, then the host decides; a tie goes to first choices.
+test('a split vote gets one revision, then falls to the host; ties go by first choices', () => {
+  for (const agree of [true, false]) {
+    const s = drive('', ['a', 'b']);
+    for (let round = 1; round <= 2; round++) {
+      s.say('a', 'talk\nWhy: dialogue');
+      s.say('b', 'critique\nWhy: check');
+      s.say('a', 'choose 1: prefer talk');
+      s.say('b', round === 1 ? 'object: need another pass' : agree ? 'choose 1: okay' : 'choose 2: check');
+    }
+    if (!agree) {
+      assert.equal(s.state().due.host, true);
+      s.send('host', 'editFormat', { string: 'build' });
+    }
+    assert.deepEqual(s.state().steps.map((x) => x.key), [agree ? 'talk' : 'build']);
+  }
+  for (const [second, expected] of [['2, 1', 'build'], ['1, 2', 'talk']]) {
+    const s = drive('', ['a', 'b']);
+    s.say('b', 'build\nWhy: share one draft');
+    s.say('a', 'talk\nWhy: hear both sides');
+    s.say('a', 'choose 2, 1: either');
+    s.say('b', `choose ${second}: either`);
+    assert.deepEqual(s.state().steps.map((x) => x.key), [expected]);
+  }
+});
+
+// Protects: links stay meaningful; a member cannot link two notes that are neither theirs.
+test('a member links only when one of the two notes is its own', () => {
+  const s = drive('talk', ['a', 'b']);
+  s.send('host', 'note', { section: 'S', text: 'host one' });
+  s.send('host', 'note', { section: 'S', text: 'host two' });
+  s.send('b', 'note', { section: 'S', text: 'b one' });
+  refused(() => s.send('b', 'link', { from: 'n1', to: 'n2' }), 'invalid');
+  s.send('b', 'link', { from: 'n3', to: 'n1', label: 'answers' });
+  assert.equal(s.read('a').board.links.length, 1);
+});
+
+// Protects: every room ever saved still opens and reads. When SCHEMA goes up, save a room of the
+// new version in test/fixtures/rooms/schema-N.json (text blanked) and this test checks it.
+// From schema 3 a room is saved as an adapter stores it: { state, messages, blobs } from pack().
+test('a saved room of every schema version still opens and reads', () => {
+  const dir = new URL('./fixtures/rooms/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
+  for (let v = 1; v <= SCHEMA; v += 1) assert.ok(files.includes(`schema-${v}.json`), `no saved room of schema ${v}`);
+  for (const f of files) {
+    const saved = JSON.parse(readFileSync(new URL(f, dir), 'utf8'));
+    const room = saved.state ? unpack(saved.state, saved.messages) : upgrade(saved);
+    const blob = (key) => saved.blobs?.[key];
+    assert.equal(room.schema, SCHEMA, f);
+    for (const viewer of ['host', ...room.members.filter((m) => m.status === 'active').map((m) => m.id)]) {
+      assert.deepEqual(check(readSchema, JSON.parse(JSON.stringify(read(room, viewer, 0)))), [], `${f} as ${viewer}`);
+    }
+    for (const s of room.board.sketches) assert.equal(typeof content(room, 'host', { sketch: s.id }, { blob }).sketch.html, 'string', f);
+    for (const x of room.files) assert.equal(typeof content(room, 'host', { file: x.name }, { blob }).file.text, 'string', f);
+  }
+  assert.throws(() => upgrade({ id: 'x', schema: SCHEMA + 1 }), /newer hub/);
+});
+
+// Protects: a step can say who speaks first, so a builder-and-tester pair does not depend on who joined first.
+test('a turn step can name its speaking order; the others follow in join order', () => {
+  const s = drive('talk, 2 rounds: C, A', ['a', 'b', 'c']);
+  refused(() => s.send('host', 'editFormat', { string: 'work: A' }), 'invalid');
+  refused(() => s.send('host', 'editFormat', { string: 'talk: A, A' }), 'invalid');
+  assert.deepEqual(s.finishAll(), ['c', 'a', 'b', 'c', 'a', 'b']);
+});
+
+// Protects: a member's read carries the host's steers it has not answered yet, until it next speaks.
+test('a steer stays with each member until that member speaks', () => {
+  const s = drive('talk, 2 rounds', ['a', 'b']);
+  s.say('a', 'first');
+  s.send('host', 'steer', { text: 'Make it a video' });
+  assert.deepEqual(s.state('b').you.steers.map((x) => x.text), ['Make it a video']);
+  assert.deepEqual(s.state('a').you.steers.map((x) => x.text), ['Make it a video']);
+  s.say('b', 'On it');
+  assert.deepEqual(s.state('b').you.steers, []);
+  assert.deepEqual(s.state('a').you.steers.map((x) => x.text), ['Make it a video']);
+});
+
+// Regression: a steer sent while a member was already on its turn counted as answered when it spoke,
+// though it had never read it. A member that speaks says how far it had read; a later steer stays.
+test('a steer the member had not read when it spoke stays for its next turn', () => {
+  const s = drive('talk, 2 rounds', ['a', 'b']);
+  const read = s.read('a').cursor;
+  s.send('host', 'steer', { text: 'Make it a video' });
+  s.send('a', 'speak', { ...s.offered('a', 'speak').target, text: 'Built the picker.', seen: read });
+  assert.deepEqual(s.state('a').you.steers.map((x) => x.text), ['Make it a video']);
+  s.say('b', 'Tested it.');
+  s.send('a', 'speak', { ...s.offered('a', 'speak').target, text: 'On the video now.', seen: s.read('a').cursor });
+  assert.deepEqual(s.state('a').you.steers, []);
+});
