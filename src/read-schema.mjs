@@ -9,6 +9,9 @@
 //    and format-propose, part kind choosing. you.steers: the host's steers since you last spoke.
 //    A doing line clears when its member speaks. speak takes seen, the cursor of the member's
 //    last read; a steer after it is still to answer.
+// 4: brief.result is the whole accepted draft, in any room, and a later read carries the brief
+//    again when it holds a decision, a steer or a Board change. A note can replace one of its
+//    author's own: notes carry replaces and replacedBy. A pin's message names its file in file.
 
 import { READ_VERSION } from './read.mjs';
 
@@ -27,6 +30,7 @@ const message = obj({
   n: int, from: str, fromName: str, kind: str, text: str, at: num, step: int, part: int,
   scope: { enum: ['all', 'group', 'private', 'opened'] },
   openedIn: int, visit: int, group: int, groupSize: int, version: int, vote: str, refs: list(int),
+  note: str, sketch: str, file: str,
 }, ['n', 'from', 'fromName', 'kind', 'text', 'scope']);
 
 // Every refusal, thrown or attached to an action, carries one of these codes.
@@ -63,7 +67,7 @@ const state = obj({
 });
 
 const board = obj({
-  notes: list(obj({ id: str, section: str, group: str, text: str, by: str, byName: str, at: num, important: bool }, ['id', 'section', 'text', 'by', 'byName'])),
+  notes: list(obj({ id: str, section: str, group: str, text: str, by: str, byName: str, at: num, important: bool, replaces: str, replacedBy: str }, ['id', 'section', 'text', 'by', 'byName'])),
   links: list(obj({ from: str, to: str, label: str, by: str, byName: str })),
   sketches: list(obj({ id: str, section: str, title: str, version: int, by: str, byName: str, at: num, size: int }, ['id', 'title', 'version', 'by', 'size'])),
   files: list(obj({ name: str, by: str, byName: str, at: num, version: int, size: int }, ['name', 'by', 'size'])),

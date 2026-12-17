@@ -87,6 +87,21 @@ test('accepting a final can end the room, without the steps left or a next forma
   assert.equal(s.offered('a', 'speak'), undefined);
 });
 
+// Regression: the brief carried an accepted result only for a persistent room, and only its first
+// 800 characters, and only on a first read, so a room's Board showed nothing of a
+// 13,000-character final, before a reload or after one.
+test('the brief carries the whole accepted result, in a room that is not persistent too, to a page already open', () => {
+  const s = drive('final by consent', ['a', 'b']);
+  const story = Array.from({ length: 40 }, (_, i) => `Beat ${i + 1}: the ferry leaves the harbour.`).join('\n');
+  s.say('a', `${story}\nDECIDE: Keep the band? | keep | strike`);
+  s.say('b', 'consent');
+  const open = s.read('host').cursor;
+  s.send('host', 'decide', { ...s.offered('host', 'decide').target, accept: true });
+  assert.equal(s.state().room.status, 'done');
+  assert.equal(s.read('host', open).brief?.result.text, story, 'a page already open is sent the result');
+  assert.equal(s.read('a').brief.result.text, story);
+});
+
 // Protects: an agent that comes back gets its own seat, name and history, not a new numbered one.
 test('a seat that left comes back with its name and takes part in what is left', () => {
   const s = drive('talk, 2 rounds', ['a', 'b']);

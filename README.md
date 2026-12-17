@@ -108,7 +108,9 @@ Adapters can also supply `openedBy: { actor }` and `source` for attribution.
 | Host | `editFormat {string, opening?}`, `resolveProposal {id, accept}`, `answer {id, choice, note?}`, `decide {accept, answers?, note?, end?}` (`end: true` makes the accepted draft the room's last word) |
 | Host | `pin {name, text}`, `unpin {name}`, `markNote {id, important}` |
 | Member | `speak {turn, text, vote?, seen?}`, `ask {question, options, required?}`, `propose {string, reason}`, `status {text}`, `leave` |
-| Either | `note {section, group?, text, important?}`, `link {from, to, label?}`, `sketch {section, title, html}` |
+| Either | `note {section, group?, text, important?, replaces?}`, `link {from, to, label?}`, `sketch {section, title, html}` |
+
+A note never changes. Its author revises it with a note that `replaces` it: the new note takes the old one's section, group and place in the brief, the old one is marked `replacedBy`, and the page shows only the newest, in the first note's place, with links following it. A note can be replaced once, by its author or the host. A link between the same two notes is made once. A sketch posted again under its title is its next version; the page lists the newest and keeps the others a click away. A pin's message names its file in `file`, and the app tells an agent the command that reads it as plain text (`content?file=NAME&as=text`). In plain-text mode a command that makes a note or a sketch answers with its id.
 
 Control actions are `start`, `skip`, `unskip`, `more`, `next`, `stop`, `finish` and `reopen`.
 `join`, `rejoin` and `tick` are the adapter's own: no client is offered them.
@@ -121,7 +123,7 @@ In that case `visit.completed` marks the end of each visit and `idle.reason` bec
 The adapter should give each finished seat a terminal response bounded by its `through` message number.
 Join with new member ids for the next visit.
 Use `start` to override the gathering size, or set the next steps with `editFormat` before starting.
-A first read (cursor 0) includes the brief, with the visits and the recap.
+A first read (cursor 0) includes the brief, with the visits and the recap. A later read includes it again when it holds a decision, a steer or a Board change, so an open page sees an accepted result at once. The brief's accepted result is the whole draft, in any room, less its DECIDE lines.
 
 ## Ongoing work
 

@@ -203,7 +203,7 @@ async function roomPage(id, gen, focus = null) {
       deletable(s.room.status, s.members.filter((m) => m.status === 'active').length)
         ? h('button.quiet.small', { onclick: async () => { if (await deleteRoom(id, s.room.name)) location.hash = '#/'; } }, 'Delete room') : null),
     s.room.topic && s.room.topic !== s.room.name ? topicBlock(id, s.room.topic) : null));
-    const notes = room.board?.notes.length ?? 0;
+    const notes = room.board?.notes.filter((n) => !n.replacedBy).length ?? 0;
     tabs.replaceChildren(
       h(`button.tab${room.tab === 'talk' ? '.on' : ''}`, { onclick: () => setTab('talk') }, 'Conversation'),
       h(`button.tab${room.tab === 'board' ? '.on' : ''}`, { onclick: () => setTab('board') }, `Board${notes ? ` · ${notes}` : ''}`));
@@ -337,9 +337,11 @@ function rightPanel(room, send) {
     s.due.deadline ? h('div.clock.small', { 'data-deadline': s.due.deadline }, left_(s.due.deadline)) : null,
     controls(room, offered, send)));
 
-  // A draft waiting on the host.
+  // A draft waiting on the host; once one is accepted, where to read it.
   const decide = one('decide');
   if (decide) out.push(decision(s, decide, send));
+  else if (room.brief?.result) out.push(h('section.panel', h('h2', 'Accepted result'),
+    h('p.small', `Draft #${room.brief.result.n} is the room's result. Read it whole at the top of the Board tab.`)));
 
   // A format the group could not agree on.
   if (s.due.kind === 'host-format' && one('editFormat')) {
@@ -429,6 +431,7 @@ function decision(s, action, send) {
   };
   return h('section.panel', h('h2', `Draft v${part.version} — your decision`),
     part.drafter ? h('div.small.soft', `by ${part.drafter.name}`) : null,
+    more ? null : h('p.small', 'This is the last step: accepting ends the room, and the draft goes to the top of the Board.'),
     h('div.draftbox', part.draftText ?? ''),
     part.votes?.length ? h('div.small.soft', part.votes.map((v) => `${v.name}: ${v.vote}`).join(' · ')) : null,
     ...qs, note,
@@ -449,6 +452,15 @@ function rating(room, step) {
 
 // ---- the board, as the human reads it: where things are, then everything kept ----------
 
+// The accepted result, whole. It starts open and folds to its first line; the choice is kept per room.
+function resultBlock(id, result) {
+  const key = `result-open:${id}`;
+  const first = result.text.split('\n').find((l) => l.trim()) ?? '';
+  return h('details.result', { open: localStorage.getItem(key) !== '0', ontoggle: (e) => localStorage.setItem(key, e.target.open ? '1' : '0') },
+    h('summary', h('span.section', 'Accepted result'), h('span.soft.small', ` · draft #${result.n} in the conversation`), h('div.preview', first)),
+    h('div.draftbox', result.text));
+}
+
 function boardPage(room, send) {
   const b = room.board ?? { notes: [], links: [], sketches: [], files: [] };
   const brief = room.brief ?? {};
@@ -456,24 +468,35 @@ function boardPage(room, send) {
   const important = b.notes.filter((n) => n.important || brief.important?.includes(n.id));
   const status = h('section.panel', h('h2', 'Where things are'),
     h('p', s.due.why),
-    brief.result ? h('div', h('div.section', 'Accepted result'), h('div.draftbox', brief.result.text)) : null,
+    brief.result ? resultBlock(room.id, brief.result) : null,
     brief.decisions?.length ? h('div', h('div.section', 'Decisions'), h('ul', ...brief.decisions.map((d) => h('li', `${d.question}: `, h('strong', d.answer))))) : null,
     brief.openItems?.length ? h('div', h('div.section', 'Open questions'), h('ul', ...brief.openItems.map((o) => h('li', o.question, o.options?.length ? h('span.soft.small', ` (${o.options.join(' / ')})`) : null)))) : null,
     important.length ? h('div', h('div.section', 'Kept in the brief'), h('ul', ...important.map((n) => h('li', n.text, h('span.soft.small', ` — ${n.byName}`))))) : null,
     brief.steer ? h('div', h('div.section', 'Host\'s last steer'), h('p', brief.steer.text ?? brief.steer)) : null,
     brief.visits?.length > 1 ? h('div', h('div.section', 'Visits'), h('ul.small', ...brief.visits.map((v) => h('li', `${when(v.at)} · ${v.people.join(', ')}${v.completed ? ' · completed' : ''}`)))) : null);
   const byId = new Map(b.notes.map((n) => [n.id, n]));
+  // A replaced note gives way to the newest of its line; links to or from it follow there.
+  const newest = (id) => { let n = byId.get(id); while (n?.replacedBy && byId.has(n.replacedBy)) n = byId.get(n.replacedBy); return n?.id ?? id; };
+  const earlier = (n) => { const out = []; for (let o = byId.get(n.replaces); o; o = byId.get(o.replaces)) out.push(o); return out; };
+  const links = [...new Map(b.links.map((l) => ({ ...l, from: newest(l.from), to: newest(l.to) }))
+    .filter((l) => l.from !== l.to).map((l) => [`${l.from}>${l.to}`, l])).values()];
+  // The newest of a line stands where its first note stood, so a revision keeps its place.
+  const place = (n) => b.notes.indexOf(earlier(n).at(-1) ?? n);
+  const live = b.notes.filter((n) => !n.replacedBy).sort((x, y) => place(x) - place(y));
   const mark = room.actions.some((a) => a.type === 'markNote' && a.allowed);
-  const sections = [...new Set(b.notes.map((n) => n.section))];
+  const sections = [...new Set(live.map((n) => n.section))];
   const columns = h('div.columns', ...sections.map((sec) => {
-    const notes = b.notes.filter((n) => n.section === sec);
+    const notes = live.filter((n) => n.section === sec);
     const groups = [...new Set(notes.map((n) => n.group || ''))];
     return h('section.panel.column', h('h2', sec), ...groups.map((g) => h('div', g ? h('div.section', g) : null,
       ...notes.filter((n) => (n.group || '') === g).map((n) => h(`div.card${n.important ? '.important' : ''}`, { id: `note-${n.id}` },
-        h('div', n.text), h('div.row.small.soft', `${n.id} · ${n.byName}`, mark ? h('button.quiet.small', {
+        h('div', n.text),
+        n.replaces ? h('details.small.soft', h('summary', `replaces ${earlier(n).map((o) => o.id).join(', ')}`),
+          ...earlier(n).map((o) => h('div', `${o.id}: ${o.text}`))) : null,
+        h('div.row.small.soft', `${n.id} · ${n.byName}`, mark ? h('button.quiet.small', {
           title: n.important ? 'Leave out of the brief' : 'Keep in the brief', onclick: () => send('markNote', { id: n.id, important: !n.important }),
         }, n.important ? '★ in the brief' : '☆ keep') : null),
-        ...b.links.filter((l) => l.from === n.id && byId.has(l.to)).map((l) => h('div.small.link', `→ ${l.label || 'links to'} ${l.to}: ${byId.get(l.to).text.slice(0, 60)}`)))))));
+        ...links.filter((l) => l.from === n.id && byId.has(l.to)).map((l) => h('div.small.link', `→ ${l.label || 'links to'} ${l.to}: ${byId.get(l.to).text.slice(0, 60)}`)))))));
   }));
   const view = async (ref, title) => {
     const out = await api(`/api/rooms/${room.id}/content?${new URLSearchParams(ref)}`);
@@ -484,7 +507,9 @@ function boardPage(room, send) {
   const extras = h('section.panel', h('h2', 'Sketches and files'),
     !latest.length && !b.files.length ? h('p.small.soft', 'None yet.') : null,
     ...latest.map((x) => h('div', h('button.linklike', { onclick: () => view({ sketch: x.id }, `${x.title} v${x.version}`) }, x.title),
-      h('span.small.soft', ` v${x.version}${x.version > 1 ? ` (${x.version} versions)` : ''} — ${x.byName}`))),
+      h('span.small.soft', ` v${x.version} — ${x.byName}`),
+      // Earlier versions stay readable, one click away, and out of the list.
+      ...b.sketches.filter((o) => o.title === x.title && o.id !== x.id).map((o) => h('button.quiet.small', { title: `${o.title} v${o.version} by ${o.byName}`, onclick: () => view({ sketch: o.id }, `${o.title} v${o.version}`) }, `v${o.version}`)))),
     ...b.files.map((f) => h('div', h('button.linklike', { onclick: () => view({ file: f.name }, f.name) }, f.name), h('span.small.soft', ` v${f.version} · ${f.size} chars`))),
     room.actions.some((a) => a.type === 'pin' && a.allowed) ? pinForm(send) : null);
   return [status, sections.length ? columns : h('p.soft', 'No notes yet. Members put what lasts on the board.'), extras];

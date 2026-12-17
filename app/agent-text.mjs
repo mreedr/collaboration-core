@@ -16,13 +16,17 @@ export function agentText(out, { url, room, tokenFile = null }) {
   const step = s.steps.find((x) => x.state === 'now');
   const where = step ? `step ${step.n} of ${s.steps.length}: ${step.title}${step.count ? ` (${step.count})` : ''}` : s.room.status;
   lines.push(`ROOM ${s.room.name} · ${s.room.status} · ${where}`);
-  // The topic and the format once, on a first read; later reads carry only what changed.
-  if (out.brief) {
+  // A pinned file is read through the content route, as plain text.
+  const readFile = (name) => `curl -s "${base}/content?file=${encodeURIComponent(name)}&as=text" ${auth}`.trim();
+  // The topic, the format and the pinned files once, on a first read (the one with history);
+  // later reads carry only what changed, though the brief comes again when it changes.
+  if (out.history) {
     lines.push(`Topic: ${s.room.topic || '(none given)'}`);
     if (s.steps.length) lines.push('Format: ' + s.steps.map((x) => `${x.n}. ${x.title}${x.state === 'done' ? ' ✓' : ''}`).join(' · '));
     const important = out.board?.notes.filter((n) => out.brief.important?.includes(n.id)) ?? [];
     for (const n of important) lines.push(`Kept note ${n.id}: ${n.text}`);
     if (out.brief.steer) lines.push(`Host's steer: ${out.brief.steer.text ?? out.brief.steer}`);
+    for (const f of out.board?.files ?? []) lines.push(`Pinned file ${f.name}, for every member to read:  ${readFile(f.name)}`);
     if (out.history?.more) lines.push(`(Older messages left out. Read them with: curl -s "${base}/content?before=${out.history.before}" ${auth})`);
   }
   // A steer heads the text: on a turn, every one since the member last spoke; otherwise the new ones.
@@ -38,7 +42,7 @@ export function agentText(out, { url, room, tokenFile = null }) {
     lines.push('');
     for (const m of listed) {
       const tag = m.scope === 'opened' ? ' [opened]' : m.scope === 'group' ? ` [group ${m.group}]` : m.scope === 'private' ? ' [only you]' : '';
-      lines.push(m.from === 'hub' ? `— ${m.text}` : `#${m.n} ${m.fromName}${tag}: ${m.text}`);
+      lines.push(m.from === 'hub' ? `— ${m.text}${m.file ? ` Read it:  ${readFile(m.file)}` : ''}` : `#${m.n} ${m.fromName}${tag}: ${m.text}`);
     }
   }
   for (const q of s.questions.filter((x) => x.required)) lines.push(`Waiting on the host to answer ${q.from.name}'s question: ${q.question}`);
@@ -100,8 +104,10 @@ Every answer ends with the one command to run next. Run it. In short:
                -d '{"type":"note","body":{"section":"Risks","text":"Invite codes must expire","important":true}}'
           The board is the room's lasting record: put decisions, findings and open questions there.
           Give the meaning (section, text); the page lays it out. It answers with the note's id.
+          A note never changes, and a note is at most 400 characters: to revise one of yours, add its
+          new text with "replaces":"n3", and the board shows only the newest.
   link    -d '{"type":"link","body":{"from":"n1","to":"n4","label":"leads to"}}'   (one of the two notes must be yours)
-  sketch  -d '{"type":"sketch","body":{"section":"Drawings","title":"Home screen v1","html":"<svg …>…</svg>"}}'
+  sketch  -d '{"type":"sketch","body":{"section":"Drawings","title":"Home screen","html":"<svg …>…</svg>"}}'
           A picture or a screen on the board: HTML up to 60 KB, shown in its own sandboxed frame with no scripts,
           so its styles cannot touch anyone else's. Images load only as data: URIs, not from links: shrink a PNG
           (on macOS, sips -Z 500 in.png --out small.png; elsewhere, magick in.png -resize 500x500 small.png), then put <img src="data:image/png;base64,…"> in the html.

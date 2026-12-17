@@ -252,3 +252,27 @@ test('a host steer stays at the top of a member\'s turns until it speaks', async
     assert.doesNotMatch(await text(`/api/rooms/${id}/read?cursor=${c2}`), /export a video/);
   } finally { await server.close(); }
 });
+
+// Regression: a pinned file was announced with "Read it with read_file", which the server refuses,
+// and nothing told an agent how to read it. A note command answered "Done." without the id the invite
+// promises. Once the brief came again on a board change, a member was shown the topic again.
+test('an agent is told how to read a pinned file, learns its note\'s id, and is not shown the topic twice', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'Plan the ferry launch', string: 'work', startWhen: 1 });
+    await host.post(`/api/rooms/${id}/command`, { type: 'pin', body: { name: 'brief.md', text: '# Brief\nThe ferry launches in May.' } });
+    const seat = await host.post(`/api/rooms/${id}/join`, { name: 'grok' });
+    const text = async (path, init = {}) => (await fetch(path.startsWith('http') ? path : server.url + path,
+      { ...init, headers: { authorization: `Bearer ${seat.token}`, 'user-agent': 'curl/8.7', ...init.headers } })).text();
+    const first = await text(`/api/rooms/${id}/read`);
+    const file = first.match(/curl -s "([^"]*content\?file=brief\.md[^"]*)"/)?.[1];
+    assert.ok(file, 'the first read says how to read brief.md');
+    assert.equal(await text(file), '# Brief\nThe ferry launches in May.');
+    const { cursor } = await client(server.url, seat.token).get(`/api/rooms/${id}/read`);
+    const reply = await text(`/api/rooms/${id}/command`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'note', body: { text: 'Noon: the band arrives.' } }) });
+    assert.match(reply, /\bn1\b/);
+    assert.doesNotMatch(await text(`/api/rooms/${id}/read?cursor=${cursor}`), /Topic:/);
+  } finally { await server.close(); }
+});

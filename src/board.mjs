@@ -22,7 +22,8 @@ export function pinFile(room, by, { name, text }) {
   store(room, fileKey(name, version), text);
   if (old) Object.assign(old, { by, at: room.updatedAt, version, size: text.length });
   else room.files.push({ name, by, at: room.updatedAt, version, size: text.length });
-  say(room, 'hub', 'file', `${nameOf(room, by)} ${old ? 'updated' : 'pinned'} ${name}. Read it with read_file.`);
+  // How to read it is the adapter's to say: the message names the file in `file`.
+  say(room, 'hub', 'file', `${nameOf(room, by)} ${old ? 'updated' : 'pinned'} ${name}.`, { file: name });
   return [{ type: 'file.pinned', data: { name } }];
 }
 
@@ -36,13 +37,22 @@ export function unpinFile(room, name) {
 
 // ---- the board: meaning from members, layout from the hub -------------------------
 
-export function addNote(room, by, { section, group, text, important }) {
+// A note never changes. To revise one, its author adds a note that replaces it: the new note takes
+// the old one's section, group and place in the brief, and the Board shows the newest of the line.
+export function addNote(room, by, { section, group, text, important, replaces }) {
   if (!text?.trim()) throw new Refusal('A note needs text.', 400);
   if (text.length > 400) throw new Refusal('Keep a note under 400 characters; say the rest in the room.', 400);
-  const note = { id: `n${room.board.notes.length + 1}`, section: (section || 'Notes').trim().slice(0, 60), group: (group || '').trim().slice(0, 60), text: text.trim(), by, at: room.updatedAt };
-  if (important === true) note.important = true;
+  const old = replaces === undefined ? null : room.board.notes.find((n) => n.id === replaces);
+  if (replaces !== undefined) {
+    if (!old) throw new Refusal(`There is no note ${replaces} to replace.`, 404);
+    if (by !== 'host' && old.by !== by) throw new Refusal(`${replaces} is ${nameOf(room, old.by)}'s note; you can replace only your own.`, 403, 'forbidden');
+    if (old.replacedBy) throw new Refusal(`${replaces} was already replaced by ${old.replacedBy}; replace that one.`, 400);
+  }
+  const note = { id: `n${room.board.notes.length + 1}`, section: (section || old?.section || 'Notes').trim().slice(0, 60), group: (group ?? old?.group ?? '').trim().slice(0, 60), text: text.trim(), by, at: room.updatedAt };
+  if (important === true || (important === undefined && old?.important)) note.important = true;
+  if (old) { note.replaces = old.id; old.replacedBy = note.id; }
   room.board.notes.push(note);
-  say(room, 'hub', 'board', `Board · ${note.section} · ${nameOf(room, by)} added ${note.id}: ${note.text}`, { note: note.id });
+  say(room, 'hub', 'board', `Board · ${note.section} · ${nameOf(room, by)} added ${note.id}${old ? ` (replaces ${old.id})` : ''}: ${note.text}`, { note: note.id });
   return { events: [{ type: 'note.added', data: { id: note.id } }], note };
 }
 
@@ -62,6 +72,7 @@ export function addLink(room, by, { from, to, label }) {
   if (by !== 'host' && !mine.includes(from) && !mine.includes(to)) {
     throw new Refusal(`Neither ${from} nor ${to} is your note, so nothing was linked. Your notes: ${mine.join(', ') || 'none yet'}; add_note answers with each new note's id.`, 400);
   }
+  if (room.board.links.some((l) => l.from === from && l.to === to)) throw new Refusal(`${from} → ${to} is already linked.`, 400);
   room.board.links.push({ from, to, label: (label || '').trim().slice(0, 60), by });
   say(room, 'hub', 'board', `Board · ${nameOf(room, by)} linked ${from} → ${to} ${room.board.links.at(-1).label}`.trim());
   return [{ type: 'link.added', data: { from, to } }];

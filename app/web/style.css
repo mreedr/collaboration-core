@@ -63,6 +63,11 @@ details.topic summary .label { font-size: 12px; text-transform: uppercase; lette
 details.topic summary .preview { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 details.topic[open] summary .preview { display: none; }
 details.topic .full { margin-top: 6px; }
+details.result { margin: 6px 0 10px; }
+details.result summary { cursor: pointer; }
+details.result summary .preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+details.result[open] summary .preview { display: none; }
+details.result .draftbox { max-height: 70vh; margin-top: 6px; }
 .steps { list-style: none; padding: 0; margin: 0; }
 .steps li { padding: 6px 0 6px 26px; position: relative; }
 .steps li::before { content: ''; position: absolute; left: 6px; top: 12px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line); }

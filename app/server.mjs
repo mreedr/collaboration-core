@@ -151,7 +151,10 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
         : u.searchParams.has('file') ? { file: u.searchParams.get('file') }
         : u.searchParams.has('message') ? { message: Number(u.searchParams.get('message')) }
         : u.searchParams.has('before') ? { history: { before: Number(u.searchParams.get('before')), ...(limit && { limit }) } } : {};
-      return send(res, 200, rooms.content(id, who, ref));
+      const got = rooms.content(id, who, ref);
+      // A pinned file comes as itself to an agent reading it as text.
+      if (ref.file && wantsText(req, u)) return send(res, 200, got.file.text);
+      return send(res, 200, got);
     }
     const hostOnly = () => { if (who !== 'host') throw new Refusal('Host only.', 403, 'forbidden'); };
     if (req.method === 'GET' && verb === 'events') { hostOnly(); return send(res, 200, store.events(id)); }
@@ -174,7 +177,11 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
     if (verb === 'command') {
       const { type, body: b = {} } = await body(req);
       const out = rooms.run(id, who, type, b);
-      return send(res, 200, wantsText(req, u) ? 'Done.\n' : { ok: true, revision: out.room.revision });
+      // A note or a sketch answers with its id, which links and replacements need.
+      const made = out.note ? `Added ${out.note.id}${out.note.replaces ? `, replacing ${out.note.replaces}` : ''}.`
+        : out.sketch ? `Added ${out.sketch.id}: ${out.sketch.title} v${out.sketch.version}.` : 'Done.';
+      return send(res, 200, wantsText(req, u) ? `${made}\n` : { ok: true, revision: out.room.revision,
+        ...(out.note && { note: out.note.id }), ...(out.sketch && { sketch: out.sketch.id }) });
     }
     throw new Refusal('Not found.', 404);
   }

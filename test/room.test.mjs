@@ -136,6 +136,23 @@ test('a member links only when one of the two notes is its own', () => {
   assert.equal(s.read('a').board.links.length, 1);
 });
 
+// Protects: a member can revise its own note without the board keeping both as live, and can
+// neither revise another's note nor make the same link twice (a real room had 12 notes
+// starting "REPLACES nX" and three doubled links).
+test('a member replaces its own note, the old one marked, and a link is made once', () => {
+  const s = drive('talk', ['a', 'b']);
+  s.send('a', 'note', { section: 'Launch day', text: 'Noon: the band.', important: true });
+  s.send('b', 'note', { section: 'Risks', text: 'Rain.' });
+  refused(() => s.send('b', 'note', { text: 'Mine now.', replaces: 'n1' }), 'forbidden');
+  s.send('a', 'note', { text: 'Noon: the band arrives.', replaces: 'n1' });
+  refused(() => s.send('a', 'note', { text: 'Again.', replaces: 'n1' }), 'invalid');
+  const notes = s.read('b').board.notes;
+  assert.equal(notes.find((n) => n.id === 'n1').replacedBy, 'n3');
+  assert.deepEqual(notes.filter((n) => !n.replacedBy).map((n) => [n.id, n.section, n.important ?? false]), [['n2', 'Risks', false], ['n3', 'Launch day', true]]);
+  s.send('a', 'link', { from: 'n3', to: 'n2', label: 'leads to' });
+  refused(() => s.send('a', 'link', { from: 'n3', to: 'n2', label: 'again' }), 'invalid');
+});
+
 // Protects: every room ever saved still opens and reads. When SCHEMA goes up, save a room of the
 // new version in test/fixtures/rooms/schema-N.json (text blanked) and this test checks it.
 // From schema 3 a room is saved as an adapter stores it: { state, messages, blobs } from pack().

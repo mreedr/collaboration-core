@@ -91,7 +91,8 @@ export function recap(room) {
   const contribution = !accepted && lastVisit && room.messages.findLast((m) =>
     m.n < lastVisit.n && m.n >= (lastVisit.visit ?? 1) && m.kind === 'speech' && !m.audience && !m.group);
   const draft = accepted && room.messages[accepted.draft - 1];
-  const result = draft?.kind === 'draft' && !draft.audience && room.settings.persistent ? { n: draft.n, text: draft.text.split('\n').filter((line) => !/^\s*[-*]?\s*\**DECIDE\**\s*:/i.test(line)).join('\n').trim().slice(0, 800) } : null;
+  // The accepted result whole, in any room: it heads the Board, and a cut-off result reads as the result.
+  const result = draft?.kind === 'draft' && !draft.audience ? { n: draft.n, text: draft.text.split('\n').filter((line) => !/^\s*[-*]?\s*\**DECIDE\**\s*:/i.test(line)).join('\n').trim() } : null;
   const steer = room.messages.findLast((m) => m.kind === 'steer')?.text.slice(0, 600);
   const lastContribution = contribution ? { n: contribution.n, by: room.members.find((m) => m.id === contribution.from)?.name, text: contribution.text.slice(0, 360) } : null;
   return structuredClone({ decisions, open, questions, important, notes, sketches, result, lastContribution, steer, decisionMessage: latest?.n ?? null });

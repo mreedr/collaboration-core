@@ -17,7 +17,7 @@ import { recap, visitHistory } from './visits.mjs';
 import { actionsFor as allActions } from './actions.mjs';
 import { sketchKey, fileKey } from './snapshot.mjs';
 
-export const READ_VERSION = 3;
+export const READ_VERSION = 4;
 const PAGE = 50;
 
 const refuse = (message, status, code) => new Refusal(message, status, code);
@@ -212,8 +212,10 @@ export function read(room, viewer, cursor = 0, { limit = PAGE, actionsFor = allA
     messages,
   };
   if (boardChanged) out.board = boardOf(room);
+  // The brief comes again whenever what it says may have changed, so an open page sees an accepted result.
+  const briefChanged = boardChanged || room.messages.slice(from, end).some((m) => ['decision', 'steer'].includes(m.kind));
+  if (briefChanged) out.brief = briefOf(room);
   if (first) {
-    out.brief = briefOf(room);
     out.history = { before: from + 1, more: points.some((p) => p.at <= from) };
   }
   return structuredClone(out);

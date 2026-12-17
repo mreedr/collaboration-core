@@ -80,7 +80,7 @@ export function actionsFor(room, viewer) {
     add('leave', {}, []);
     add('status', {}, ['text'], finished && ended);
   }
-  add('note', {}, ['text', 'section', 'group', 'important']);
+  add('note', {}, ['text', 'section', 'group', 'important', 'replaces']);
   add('link', {}, ['from', 'to', 'label'], !room.board.notes.some((n) => viewer === 'host' || n.by === viewer)
     && blocked('Add a note before linking it.'));
   add('sketch', {}, ['title', 'section', 'html']);
@@ -99,7 +99,7 @@ function validateInputs(type, body) {
   if (type === 'ask' && (!Array.isArray(body.options) || body.options.some((v) => typeof v !== 'string'))) {
     invalid('Supply the options as a list of strings.');
   }
-  for (const key of ['text', 'note', 'html', 'title', 'section', 'group', 'name', 'label', 'reason', 'string', 'question', 'vote']) {
+  for (const key of ['text', 'note', 'html', 'title', 'section', 'group', 'name', 'label', 'reason', 'string', 'question', 'vote', 'replaces']) {
     if (body[key] !== undefined && typeof body[key] !== 'string') invalid('Expected text for ' + key + '.');
   }
   for (const key of ['required', 'opening', 'important']) {
