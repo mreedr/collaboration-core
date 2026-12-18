@@ -390,13 +390,16 @@ function rightPanel(room, send) {
   }
 
   // Proposals to change the format.
+  const group = s.room.settings.formatChanges === 'group';
   for (const p of s.proposals) {
     const a = room.actions.find((x) => x.type === 'resolveProposal' && x.target.proposal === p.id && x.allowed);
     if (!a) continue;
     out.push(h('section.panel', h('h2', 'Proposal'), h('div', h('strong', p.from.name), ' proposes the next steps:'),
       h('pre.draftbox', p.string), p.reason ? h('div.small.soft', p.reason) : null,
-      h('div.row', h('button.primary', { onclick: () => send('resolveProposal', { ...a.target, accept: true }) }, 'Accept'),
-        h('button', { onclick: () => send('resolveProposal', { ...a.target, accept: false }) }, 'Decline'))));
+      // In a room whose members change the format, they vote on it; the host may decide first.
+      group ? h('p.small', 'The members vote on this when the step ends. You can decide now instead.') : null,
+      h('div.row', h(group ? 'button' : 'button.primary', { onclick: () => send('resolveProposal', { ...a.target, accept: true }) }, group ? 'Accept now' : 'Accept'),
+        h('button', { onclick: () => send('resolveProposal', { ...a.target, accept: false }) }, group ? 'Decline now' : 'Decline'))));
   }
 
   // Steer: a word from the host into the room.
