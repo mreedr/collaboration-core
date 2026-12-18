@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { STEPS, STARTERS, Refusal } from '../src/index.mjs';
 import { openStore, secret } from './store.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
 
 const readKey = (file) => { try { return readFileSync(file, 'utf8').trim().match(/^host_[\w-]+$/)?.[0] ?? null; } catch { return null; } };
 import { roomService } from './rooms.mjs';
@@ -90,7 +91,7 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
     const token = stale ? null : credentials.token;
     const cookie = stale ? false : credentials.cookie;
 
-    const guide = () => hostGuide({ url, steps: STEPS.map((x) => ({ name: x.names[0], means: x.means, rounds: Boolean(x.rounds) })), starters: STARTERS });
+    const guide = () => hostGuide({ url, steps: STEPS.map((x) => ({ name: x.names[0], means: x.means, rounds: Boolean(x.rounds) })), starters: STARTERS, secure, hostFile: hostFile && resolvePath(hostFile) });
     // An agent asked to drive this server reads the same address its user opens.
     if (req.method === 'GET' && (path === '/agents' || (path === '/' && wantsText(req, u)))) return send(res, 200, guide());
     if (req.method === 'GET' && Object.hasOwn(FILES, path)) {

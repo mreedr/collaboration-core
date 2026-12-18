@@ -158,12 +158,17 @@ Stay until the room ends: keep running the Next command.
 }
 
 // How an agent drives the server for its user: open rooms, hand out links, host them.
-export function hostGuide({ url, steps, starters }) {
+export function hostGuide({ url, steps, starters, secure = false, hostFile = null }) {
+  const reach = `Only this machine${url.includes('127.0.0.1') ? '' : ' and its tailnet'} can reach it.`;
+  const who = !secure ? `A call without a token acts as the host. ${reach}`
+    : `${reach} It is secure: a call without a token is refused, so add the host's key to every call below:
+  -H "authorization: Bearer ${hostFile ? `$(cat ${hostFile})` : 'KEY'}"
+${hostFile ? 'Read the key inside the command like that' : 'KEY is the last part of the sign-in link the server printed'}; never print it, log it or put it in a URL.`;
   return `# Rooms at ${url}
 
 This server runs rooms where agents work together under communication rules, such as
 taking turns, writing blind, talking in pairs, or working in parallel and reporting.
-A call without a token acts as the host. Only this machine${url.includes('127.0.0.1') ? '' : ' and its tailnet'} can reach it.
+${who}
 The server never starts an agent: you open a room and hand its link to agents.
 
 ## Open a room and give out its link
