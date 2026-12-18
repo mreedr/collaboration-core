@@ -25,6 +25,9 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
   const pics = pictures({ log });
   let url = '';
   let allowed = new Set();
+  // A browser keeps one set of cookies for 127.0.0.1 whatever the port, so the host's cookie is named
+  // for this server's port: signing in to one server on this machine leaves the others signed in.
+  let hostCookie = 'room_host';
 
   const send = (res, status, body, type) => {
     const text = typeof body === 'string' ? body : JSON.stringify(body);
@@ -48,7 +51,7 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
   }
   const credential = (req) => {
     const bearer = req.headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
-    const cookie = (req.headers.cookie ?? '').match(/(?:^|;\s*)room_host=([\w-]+)/)?.[1];
+    const cookie = (req.headers.cookie ?? '').split(/;\s*/).find((c) => c.startsWith(`${hostCookie}=`))?.slice(hostCookie.length + 1).match(/^[\w-]+$/)?.[0];
     return { token: bearer ?? cookie ?? null, cookie: Boolean(cookie) && !bearer };
   };
 
@@ -88,7 +91,7 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
     if (secure && req.method === 'GET' && path.startsWith('/login/')) {
       const t = path.slice(7);
       if (!store.isHost(t)) throw new Refusal('That sign-in link is not valid.', 403);
-      res.writeHead(303, { location: '/', 'set-cookie': `room_host=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000` });
+      res.writeHead(303, { location: '/', 'set-cookie': `${hostCookie}=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000` });
       return res.end();
     }
 
@@ -255,6 +258,7 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, tailnet ? '0.0.0.0' : host, resolve); });
   const actual = server.address().port;
+  hostCookie = `room_host_${actual}`;
   url = `http://${tailnet ? tailnet.names?.[0] ?? tailnet.ip : host}:${actual}`;
   allowed = new Set([host, 'localhost', ...(tailnet ? [tailnet.ip, ...(tailnet.names ?? [])] : [])].map((h) => `${h}:${actual}`));
   let signIn = null;

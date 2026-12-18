@@ -226,6 +226,22 @@ test('a member that lost its token gets a new one from the host, and the old one
   } finally { await server.close(); }
 });
 
+// Regression: every server on this machine named its sign-in cookie alike, and a browser shares
+// cookies across ports, so signing in to one test server signed the host out of every other.
+test('a browser signed in to two secure servers on one machine stays the host on both', async () => {
+  const one = await startServer({ port: 0, secure: true });
+  const two = await startServer({ port: 0, secure: true });
+  try {
+    const jar = new Map(); // as a browser keeps them for 127.0.0.1: by name, the latest wins
+    for (const s of [one, two]) {
+      const [pair] = (await fetch(s.signIn, { redirect: 'manual' })).headers.get('set-cookie').split(';');
+      jar.set(pair.split('=')[0], pair);
+    }
+    const cookie = [...jar.values()].join('; ');
+    for (const s of [one, two]) assert.equal((await (await fetch(`${s.url}/api/me`, { headers: { ...json, cookie } })).json()).host, true);
+  } finally { await one.close(); await two.close(); }
+});
+
 // Regression: a command whose token file was missing sent "Bearer " with nothing after it, and an
 // open server took it for the host, so an agent could act as the host without knowing it.
 test('an empty token is refused, not taken for the host', async () => {
