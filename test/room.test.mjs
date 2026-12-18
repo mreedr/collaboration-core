@@ -237,3 +237,21 @@ test('board items flow along their section\'s row until someone moves them, and 
   refused(() => s.send('a', 'place', { id: 'n1', at: { x: 0, y: 0 } }), 'invalid');
   s.send('a', 'link', { from: 'n3', to: 's1', label: 'shown in' });
 });
+
+// Protects: an item placed under a note never covers its text, however short a size the note was
+// given, and a move shows in the conversation so the room's history says where a card went.
+test('a note is never shorter than its text, and a move is told in the conversation', () => {
+  const s = drive('talk', ['a', 'b']);
+  const long = 'A long attempt at an answer. '.repeat(13).trim();
+  s.send('a', 'note', { section: 'Doing', text: long, at: { x: 0, y: 0 }, size: { w: 200, h: 60 } });
+  s.send('b', 'note', { section: 'Doing', text: 'Short' });
+  s.send('b', 'place', { id: 'n2', near: 'n1', side: 'below' });
+  const [n1, n2] = s.read().board.notes.map((n) => n.place);
+  assert.ok(n1.h > 300, `a ${long.length}-character note 200 wide is drawn ${n1.h} high`);
+  assert.ok(n2.y >= n1.y + n1.h, 'the note placed below starts under the long one');
+  s.send('b', 'place', { id: 'n1', size: { h: 40 } });
+  assert.equal(s.read().board.notes[0].place.h, n1.h, 'a resize cannot cut a note shorter than its text');
+  const said = s.read().messages.filter((m) => m.kind === 'board').map((m) => m.text);
+  assert.ok(said.includes('Board · B moved n2 below n1'), said.join(' | '));
+  assert.ok(!said.some((t) => t.includes('moved n1')), 'a resize is not told');
+});

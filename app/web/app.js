@@ -572,6 +572,9 @@ function canvasFor(room, send, view) {
   }
 
   viewport.addEventListener('wheel', (e) => {
+    // A note whose text runs past its card scrolls its own text.
+    const text = !e.ctrlKey && e.target.closest('.item.note .body');
+    if (text && text.scrollHeight > text.clientHeight + 1) return;
     e.preventDefault();
     const r = viewport.getBoundingClientRect();
     // A pinch or ctrl-scroll zooms; a plain scroll pans, as on a trackpad.
@@ -627,7 +630,8 @@ function canvasFor(room, send, view) {
     const it = {
       id: x.id, el,
       box: () => ({ x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: el.offsetWidth, h: el.offsetHeight }),
-      setBox: (p) => { el.style.left = `${p.x}px`; el.style.top = `${p.y}px`; el.style.width = `${p.w}px`; el.style[kind === 'note' ? 'minHeight' : 'height'] = `${p.h}px`; },
+      // An item fills exactly its place, so one placed below it never covers it; a note's text scrolls inside.
+      setBox: (p) => { el.style.left = `${p.x}px`; el.style.top = `${p.y}px`; el.style.width = `${p.w}px`; el.style.height = `${p.h}px`; },
     };
     if (kind === 'sketch') {
       it.open = () => view({ sketch: x.id }, `${x.title} v${x.version}`);

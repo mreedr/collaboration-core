@@ -167,8 +167,8 @@ dialog pre { margin: 0; padding: 14px; max-height: 70vh; overflow: auto; white-s
 .item { position: absolute; }
 .item .caption { position: absolute; left: 0; bottom: 100%; padding-bottom: 3px; font-size: 12px; white-space: nowrap; display: flex; gap: 4px; align-items: center; color: var(--soft); max-width: 100%; overflow: hidden; }
 .item.sketch .caption { color: var(--ink); font-size: 13px; }
-.item.note { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-.item.note .body { padding: 10px 12px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.item.note { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.08); display: flex; flex-direction: column; }
+.item.note .body { padding: 10px 12px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .item.note.important { border-color: var(--warn); }
 .item.note .caption { bottom: auto; top: auto; position: static; padding: 6px 12px 0; }
 .item.note .star { padding: 0 4px; margin-left: auto; }

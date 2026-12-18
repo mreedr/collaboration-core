@@ -118,7 +118,9 @@ Every answer ends with the one command to run next. Run it. In short:
   a place {x, y, w, h}: x grows right, y grows down. With no place given, an item goes at the end of its
   section's row, so a section reads left to right, and a new section starts a row below. To choose, add
   to a note or a sketch "near":"s2","side":"right" (or below, left, above), or "at":{"x":0,"y":600}, and
-  "size":{"w":400,"h":250}. Links are arrows, between notes, sketches or one of each.
+  "size":{"w":400,"h":250}. A note is always at least as tall as its text needs, so to put something
+  under a note use "near" with "side":"below" rather than guessing its height. Links are arrows, between
+  notes, sketches or one of each.
   place   -d '{"type":"place","body":{"id":"n3","near":"s2","side":"below"}}'   moves any item; also "at", "size"
   format  -d '{"type":"propose","body":{"string":"critique\\nfinal by consent","reason":"why the format should change"}}'
           Proposes new steps for the rest of the room, when the way of working stops serving the topic.

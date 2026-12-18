@@ -5,6 +5,7 @@
 // new section starts a row below everything else, so a room that never places anything still
 // reads left to right, section by section.
 import { Refusal } from './refusal.mjs';
+import { nameOf, say } from './messages.mjs';
 
 const GAP = 40; // between items in a row, and beside an item placed near another
 const ROW_GAP = 120; // between rows, leaving room for a section's label and a sketch's caption
@@ -12,8 +13,11 @@ const NOTE_W = 280;
 const SKETCH = { w: 400, h: 250 };
 const SIDES = ['right', 'below', 'left', 'above'];
 
-// A note is drawn as a card whose height follows its text; this is the hub's estimate.
-const noteHeight = (text, w) => 56 + 20 * Math.ceil(text.length / Math.max(8, Math.floor((w - 24) / 8)));
+// A note is drawn as a card whose height follows its text. This is the hub's estimate, generous
+// because words wrap early, and a note is never shorter: a size given for one can only make it taller,
+// so an item placed below it never covers its text.
+const noteHeight = (text, w) => 52 + 20 * Math.ceil((1.2 * text.length) / Math.max(8, Math.floor((w - 24) / 7.5)));
+const fitText = (item, s) => (item.text === undefined ? s : { ...s, h: Math.max(s.h, noteHeight(item.text, s.w)) });
 
 // Notes that were not replaced, and the newest sketch of each title.
 export function liveItems(board) {
@@ -60,7 +64,7 @@ function beside(board, id, side = 'right', size) {
 // Where a new item goes: at a point, beside another item, where the item it revises stood,
 // or at the end of its section's row.
 function resolve(board, item, { at, near, side, size }, defaults, before) {
-  const s = sizeOf(size, defaults);
+  const s = fitText(item, sizeOf(size, defaults));
   if (at !== undefined) {
     if (!at || typeof at !== 'object') throw new Refusal('at is { "x": number, "y": number }.', 400);
     return { x: number(at.x, 'at.x'), y: number(at.y, 'at.y'), ...s };
@@ -80,15 +84,21 @@ export function placeNew(board, item, body, before = null) {
 }
 
 // Moves or resizes an item already on the board. Anyone in the room may: the canvas is shared.
-// Placing posts no message, so a read says the board changed by `room.board.moved`.
-export function placeItem(room, { id, at, near, side, size }) {
+// A move says so in the conversation; a resize is quiet, so a read also says the board changed
+// by `room.board.moved`.
+export function placeItem(room, by, { id, at, near, side, size }) {
   const item = findItem(room.board, id);
   if (!item) throw new Refusal(`There is no ${id} on the board.`, 404);
   if (!isLive(room.board, item)) throw new Refusal(`${id} was revised; place the newest of its line.`, 400);
   if (at === undefined && near === undefined && size === undefined) throw new Refusal('Say where: at, near (with side) or size.', 400);
   const s = sizeOf(size, { w: item.place.w, h: item.place.h });
-  item.place = at !== undefined || near !== undefined ? resolve(room.board, item, { at, near, side, size: s }, s) : { ...item.place, ...s };
+  const moving = at !== undefined || near !== undefined;
+  item.place = moving ? resolve(room.board, item, { at, near, side, size: s }, s) : { ...item.place, ...fitText(item, s) };
   room.board.moved = (room.revision ?? 0) + 1; // the revision this command will have
+  if (moving) {
+    const where = near !== undefined ? `${{ right: 'right of', left: 'left of', below: 'below', above: 'above' }[side ?? 'right']} ${near}` : `to ${item.place.x}, ${item.place.y}`;
+    say(room, 'hub', 'board', `Board · ${nameOf(room, by)} moved ${id} ${where}`, { [item.text === undefined ? 'sketch' : 'note']: id });
+  }
   return [{ type: 'item.placed', data: { id, ...item.place } }];
 }
 
