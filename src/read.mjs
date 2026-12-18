@@ -18,7 +18,7 @@ import { recap, visitHistory } from './visits.mjs';
 import { actionsFor as allActions } from './actions.mjs';
 import { sketchKey, fileKey } from './snapshot.mjs';
 
-export const READ_VERSION = 5;
+export const READ_VERSION = 6;
 const PAGE = 50;
 
 const refuse = (message, status, code) => new Refusal(message, status, code);
@@ -125,7 +125,7 @@ function changesFor(room, id, opened) {
   const m = room.members.find((x) => x.id === id);
   const last = m?.spoke ?? room.messages.findLast((x) => x.from === id)?.n ?? 0;
   const mine = new Set([...room.board.notes, ...room.board.sketches].filter((x) => x.by === id).map((x) => x.id));
-  const touches = (x) => [x.note, x.sketch, x.from, x.to].some((i) => i && mine.has(i));
+  const touches = (x) => [x.note, x.sketch, ...(x.ends ?? [])].some((i) => i && mine.has(i));
   const all = room.messages.filter((x) => x.n > last && x.kind === 'board' && x.by && x.by !== id && touches(x) && canRead(x, id, opened));
   return all.slice(-8).map((x) => ({ n: x.n, text: x.text.replace(/^Board · /, '') }));
 }

@@ -100,7 +100,7 @@ export function addLink(room, by, { from, to, label }) {
   if (room.board.links.some((l) => l.from === from && l.to === to)) throw new Refusal(`${from} → ${to} is already linked.`, 400);
   const link = { from, to, label: (label || '').trim().slice(0, 60), by };
   room.board.links.push(link);
-  tell(room, by, `Board · ${nameOf(room, by)} linked ${from} → ${to} ${link.label}`.trim(), { from, to }, link);
+  tell(room, by, `Board · ${nameOf(room, by)} linked ${from} → ${to} ${link.label}`.trim(), { ends: [from, to] }, link);
   return [{ type: 'link.added', data: { from, to } }];
 }
 

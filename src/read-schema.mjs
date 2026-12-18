@@ -12,6 +12,9 @@
 // 4: brief.result is the whole accepted draft, in any room, and a later read carries the brief
 //    again when it holds a decision, a steer or a Board change. A note can replace one of its
 //    author's own: notes carry replaces and replacedBy. A pin's message names its file in file.
+// 5: notes and sketches carry key; you.changes; Board messages carry by.
+// 6: a link's message names the two items it joins in ends, [from, to]. From 0.7.0 to 0.7.2 it
+//    carried them as from and to, and so showed the link's first item as its sender.
 
 import { READ_VERSION } from './read.mjs';
 
@@ -30,7 +33,7 @@ const message = obj({
   n: int, from: str, fromName: str, kind: str, text: str, at: num, step: int, part: int,
   scope: { enum: ['all', 'group', 'private', 'opened'] },
   openedIn: int, visit: int, group: int, groupSize: int, version: int, vote: str, refs: list(int),
-  note: str, sketch: str, file: str, sealed: bool, by: str, from: str, to: str,
+  note: str, sketch: str, file: str, sealed: bool, by: str, ends: list(str),
 }, ['n', 'from', 'fromName', 'kind', 'text', 'scope']);
 
 // Every refusal, thrown or attached to an action, carries one of these codes.

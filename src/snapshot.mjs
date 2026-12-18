@@ -92,6 +92,15 @@ export function upgrade(room) {
     room.settings.continuous = false;
     room.revision ??= 0;
   }
+  // A link's message, from 0.7.0 to 0.7.2, wrote its ends over its sender: every Board message is
+  // the hub's, so it gets its sender back and its ends their own field. It is read as it was meant
+  // to be written; the stored row is left as it is.
+  for (const m of room.messages) {
+    if (m.kind !== 'board' || m.from === 'hub' || m.ends) continue;
+    m.ends = [m.from, m.to];
+    m.from = 'hub';
+    delete m.to;
+  }
   // 4 → 5: the Board is a canvas. Every note and sketch has a place, given in the order they were added.
   placeAll(room.board);
   room.schema = SCHEMA;

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { SCHEMA, upgrade, unpack, read, content, readSchema } from '../src/index.mjs';
+import { SCHEMA, upgrade, pack, unpack, read, content, readSchema } from '../src/index.mjs';
 import { check } from './schema.mjs';
 import { drive, refused } from './drive.mjs';
 
@@ -302,6 +302,22 @@ test('a member\'s turn tells it what others did to its board work since it last 
   assert.deepEqual(changes, ['B removed n1: too dear', 'B linked n3 → n2 needs']);
   s.say('a', 'seen');
   assert.deepEqual(s.state('a').you.changes, [], 'speaking clears them');
+});
+
+// Protects: the message that tells of a link comes from the hub, and a room stored while the link's
+// ends overwrote that sender reads as from the hub again once loaded.
+test('a link\'s message comes from the hub, in a new room and in one stored with the ends as its sender', () => {
+  const s = drive('talk', ['a', 'b']);
+  s.send('a', 'note', { text: 'Hire the hall' });
+  s.send('a', 'note', { text: 'Book the band' });
+  s.send('b', 'link', { from: 'n1', to: 'n2', label: 'needs' });
+  const linked = (room) => read(room, 'host', 0).messages.find((m) => m.text.includes('linked'));
+  assert.equal(linked(s.room).from, 'hub');
+  const { state, messages } = pack(s.room);
+  // As 0.7.0 stored it: the ends written over the sender, and no ends field.
+  const broken = messages.map(({ ends, ...m }) => (ends ? { ...m, from: ends[0], to: ends[1] } : m));
+  const m = linked(unpack(state, broken));
+  assert.deepEqual([m.from, m.fromName], ['hub', 'hub']);
 });
 
 // Protects: a heading names a part of the board: it is short, takes a heading's shape and keeps it
