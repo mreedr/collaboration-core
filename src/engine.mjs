@@ -229,6 +229,13 @@ function enterPart(room, events) {
 }
 
 function advanceFrom(room, events, { wholeStep = false } = {}) {
+  // What the groups put on the board is theirs while they work, and everyone's once the part ends,
+  // so the next part can build on it. Their talk stays theirs until the step opens it.
+  if (room.part?.kind === 'groups') {
+    const { step, part } = room.at;
+    const refs = toOpen(room, (m) => m.kind === 'board' && m.group && m.step === step && m.part === part);
+    if (refs.length) say(room, 'hub', 'reveal', `What the ${room.part.size === 2 ? 'pairs' : 'groups'} put on the board is open to all now (${refs.length}).`, { refs });
+  }
   const { total } = partSpec(room);
   if (!wholeStep && room.at.part + 1 < total) room.at.part += 1;
   else {

@@ -29,17 +29,37 @@ export function findItem(board, id) {
   return board.notes.find((n) => n.id === id) ?? board.sketches.find((s) => s.id === id) ?? null;
 }
 
-// ---- sealed while the answers are sealed --------------------------------------------
+// ---- sealed while the talk around it is closed ---------------------------------------
 // What a member adds to the board during a blind part is sealed like its answer: its author and
-// the host see it at once, everyone else when the answers open. The message that tells of it
-// carries the seal, and the item keeps that message's number in `sealed`.
-export function tell(room, by, text, extra = {}) {
-  const seal = by !== 'host' && room.part?.kind === 'blind' ? { audience: [by], sealed: true } : {};
+// the host see it at once, everyone else when the answers open. During a part in pairs or groups,
+// it is for the member's group, like the group's talk, and opens when that talk does. The message
+// that tells of it carries the seal; the item keeps that message's number in `sealed` and who may
+// see it meanwhile in `sealedFor`.
+export function tell(room, by, text, extra = {}, item = null) {
+  const seal = sealFor(room, by);
   const m = say(room, 'hub', 'board', text, { ...extra, ...seal });
-  return seal.sealed ? m.n : null;
+  if (item && seal.audience) { item.sealed = m.n; item.sealedFor = seal.audience; }
 }
 
-export const canSee = (item, viewer, opened) => !item?.sealed || item.by === viewer || viewer === 'host' || opened.has(item.sealed);
+function sealFor(room, by) {
+  if (by === 'host') return {};
+  if (room.part?.kind === 'blind') return { audience: [by], sealed: true };
+  if (room.part?.kind === 'groups') {
+    const k = room.part.groups.findIndex((g) => g.members.includes(by));
+    if (k >= 0) return { audience: [...room.part.groups[k].members], group: k + 1, groupSize: room.part.size };
+  }
+  return {};
+}
+
+// A later message about a sealed item (a move, a removal) is sealed the same way, and opens with it.
+function sealOf(room, item) {
+  if (!item.sealed || openers(room).has(item.sealed)) return {};
+  const m = room.messages[item.sealed - 1];
+  return { audience: [...m.audience], ...(m.group ? { group: m.group, groupSize: m.groupSize } : { sealed: true }) };
+}
+
+export const canSee = (item, viewer, opened) => !item?.sealed || item.by === viewer || viewer === 'host'
+  || Boolean(item.sealedFor?.includes(viewer)) || opened.has(item.sealed);
 
 // An item this viewer can see, or a refusal that does not say whether a sealed one exists.
 export function visibleItem(room, id, viewer) {
@@ -121,7 +141,7 @@ export function placeItem(room, by, { id, at, near, side, size }) {
   if (moving) {
     const where = near !== undefined ? `${{ right: 'right of', left: 'left of', below: 'below', above: 'above', over: 'over' }[side ?? 'right']} ${near}` : `to ${item.place.x}, ${item.place.y}`;
     // Moving a sealed item is told only to those who can see it.
-    const seal = item.sealed && !opened.has(item.sealed) ? { audience: [item.by], sealed: true } : {};
+    const seal = sealOf(room, item);
     say(room, 'hub', 'board', `Board · ${nameOf(room, by)} moved ${id} ${where}`, { [item.text === undefined ? 'sketch' : 'note']: id, ...seal });
   }
   return [{ type: 'item.placed', data: { id, ...item.place } }];
@@ -154,7 +174,7 @@ export function restoreItem(room, by, { id }) {
 
 // A change to an item, told to everyone who can see the item.
 function told(room, by, item, what) {
-  const seal = item.sealed && !openers(room).has(item.sealed) ? { audience: [item.by], sealed: true } : {};
+  const seal = sealOf(room, item);
   say(room, 'hub', 'board', `Board · ${nameOf(room, by)} ${what}`, { [item.text === undefined ? 'sketch' : 'note']: item.id, ...seal });
 }
 

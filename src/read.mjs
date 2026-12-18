@@ -170,7 +170,7 @@ function boardOf(room, viewer) {
   const opened = openers(room);
   const see = (x) => canSee(x, viewer, opened);
   const shown = (x) => {
-    const { sealed, ...rest } = x;
+    const { sealed, sealedFor, ...rest } = x;
     return { ...rest, byName: nameOf(room, x.by), ...(x.removedBy && { removedByName: nameOf(room, x.removedBy) }), ...(sealed && !opened.has(sealed) && { sealed: true }) };
   };
   const notes = room.board.notes.filter(see);
@@ -253,7 +253,7 @@ export function content(room, viewer, ref = {}, { blob = () => undefined } = {})
   if (ref.sketch) {
     const s = room.board.sketches.find((x) => x.id === ref.sketch);
     if (!s || !canSee(s, viewer, openers(room))) throw refuse('There is no such sketch.', 404, 'not-found');
-    const { sealed, ...rest } = s;
+    const { sealed, sealedFor, ...rest } = s;
     return structuredClone({ sketch: { ...rest, byName: nameOf(room, s.by), html: text(sketchKey(s.id)) } });
   }
   if (ref.file) {

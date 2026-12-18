@@ -58,8 +58,7 @@ export function addNote(room, by, { section, group, text, important, replaces, a
   placeNew(room.board, note, { at, near, side, size }, old, (x) => canSee(x, by, opened));
   if (old) { note.replaces = old.id; old.replacedBy = note.id; }
   room.board.notes.push(note);
-  const sealed = tell(room, by, `Board · ${note.section} · ${nameOf(room, by)} added ${note.id}${old ? ` (replaces ${old.id})` : ''}: ${note.text}`, { note: note.id });
-  if (sealed) note.sealed = sealed;
+  tell(room, by, `Board · ${note.section} · ${nameOf(room, by)} added ${note.id}${old ? ` (replaces ${old.id})` : ''}: ${note.text}`, { note: note.id }, note);
   return { events: [{ type: 'note.added', data: { id: note.id } }], note };
 }
 
@@ -81,8 +80,7 @@ export function addLink(room, by, { from, to, label }) {
   if (room.board.links.some((l) => l.from === from && l.to === to)) throw new Refusal(`${from} → ${to} is already linked.`, 400);
   const link = { from, to, label: (label || '').trim().slice(0, 60), by };
   room.board.links.push(link);
-  const sealed = tell(room, by, `Board · ${nameOf(room, by)} linked ${from} → ${to} ${link.label}`.trim());
-  if (sealed) link.sealed = sealed;
+  tell(room, by, `Board · ${nameOf(room, by)} linked ${from} → ${to} ${link.label}`.trim(), {}, link);
   return [{ type: 'link.added', data: { from, to } }];
 }
 
@@ -104,7 +102,6 @@ export function addSketch(room, by, { section, title, html, at, near, side, size
   placeNew(room.board, sketch, { at, near, side, size }, before, (x) => canSee(x, by, opened));
   store(room, sketchKey(sketch.id), html);
   room.board.sketches.push(sketch);
-  const sealed = tell(room, by, `Board · ${nameOf(room, by)} added ${sketch.id}: ${t} v${version}`, { sketch: sketch.id });
-  if (sealed) sketch.sealed = sealed;
+  tell(room, by, `Board · ${nameOf(room, by)} added ${sketch.id}: ${t} v${version}`, { sketch: sketch.id }, sketch);
   return { events: [{ type: 'sketch.added', data: { id: sketch.id, version } }], sketch };
 }

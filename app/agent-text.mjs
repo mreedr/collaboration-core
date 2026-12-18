@@ -123,7 +123,8 @@ Every answer ends with the one command to run next. Run it. In short:
   section's row, so a section reads left to right, and a new section starts a row below. To choose, add
   to a note or a sketch "near":"s2","side":"right" (or below, left, above), or "at":{"x":0,"y":600}, and
   "size":{"w":400,"h":250}. While answers are sealed (write blind), what you add to the board is sealed
-  too: only you and the host see it until all the answers open. A note is always at least as tall as its text needs, so to put something
+  too: only you and the host see it until all the answers open. In pairs or groups, what you add is for
+  your group and the host until that part ends, then for everyone. A note is always at least as tall as its text needs, so to put something
   under a note use "near" with "side":"below" rather than guessing its height. Links are arrows, between
   notes, sketches or one of each.
   place   -d '{"type":"place","body":{"id":"n3","near":"s2","side":"below"}}'   moves any item; also "at", "size"

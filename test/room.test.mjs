@@ -237,6 +237,23 @@ test('board items flow along their section\'s row until someone moves them, and 
   s.send('a', 'link', { from: 'n3', to: 's1', label: 'shown in' });
 });
 
+// Regression: in a four-member 1-2-4-All, each pair's talk was private but its Board work was not,
+// so one pair saw the other's merged ideas as they appeared. Protects: a group's Board work is for
+// the group while the groups work, and open to all once their part ends, for the next part to use.
+test('board work in pairs is for the pair until the pairs are done', () => {
+  const s = drive('1-2-4-All', ['a', 'b', 'c', 'd']);
+  while (s.state().part.title !== '2: in pairs') s.next();
+  s.send('a', 'note', { section: '2 · a, b', text: 'Our merged idea' });
+  const notes = (viewer) => s.read(viewer).board.notes.map((n) => n.text);
+  assert.deepEqual([notes('a'), notes('b'), notes('c'), notes('host')], [['Our merged idea'], ['Our merged idea'], [], ['Our merged idea']]);
+  refused(() => s.send('c', 'place', { id: 'n1', at: { x: 0, y: 0 } }), 'not-found');
+  s.send('b', 'place', { id: 'n1', at: { x: 0, y: 400 } });
+  assert.ok(!s.read('d').messages.some((m) => /moved n1/.test(m.text ?? '')), 'a move of it is for the pair too');
+  while (s.state().part.title === '2: in pairs') s.next();
+  assert.deepEqual(notes('c'), ['Our merged idea']);
+  s.send('d', 'place', { id: 'n1', at: { x: 400, y: 400 } });
+});
+
 // Protects: a board can end clean without losing anything. Anyone removes any item it can see,
 // the room is told why, the item and its arrows leave the canvas and the brief, and restore puts
 // it back where it was.

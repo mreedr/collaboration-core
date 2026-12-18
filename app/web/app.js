@@ -664,12 +664,12 @@ function canvasFor(room, send, view) {
     it.el.classList.toggle('important', Boolean(x.important));
     if (kind === 'sketch') {
       it.el.querySelector('.caption').replaceChildren(...[h('strong', x.title), h('span.soft', ` ${x.id}${x.version > 1 ? ` · v${x.version}` : ''} · ${x.byName}`),
-        x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null, removeButton(x)].filter(Boolean));
+        x.sealed ? h('span.tag', { title: 'Not open to the room yet: its author, their pair or group, and the host see it' }, 'sealed') : null, removeButton(x)].filter(Boolean));
       it.el.title = `${x.title} — click to open it large`;
       return;
     }
     it.el.querySelector('.caption').replaceChildren(...[h('span', `${x.id} · ${x.byName}${x.group ? ` · ${x.group}` : ''}`),
-      x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null,
+      x.sealed ? h('span.tag', { title: 'Not open to the room yet: its author, their pair or group, and the host see it' }, 'sealed') : null,
       c.canMark ? h('button.quiet.small.star', { title: x.important ? 'Leave out of the brief' : 'Keep in the brief', onclick: () => send('markNote', { id: x.id, important: !x.important }) }, x.important ? '★' : '☆') : null,
       removeButton(x)].filter(Boolean));
     it.el.querySelector('.body').replaceChildren(h('div', x.text), ...(history.length
