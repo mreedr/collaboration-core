@@ -33,7 +33,7 @@ export function choiceFrame(p, custom) {
     'Choose from these steps. A final by consent needs the host to accept the draft. You may omit it.',
     'Many of these steps are structures, each made for a kind of work: say what to stop (TRIZ), help each member with their own problem (Troika Consulting), '
       + 'hold tensions rather than solve them (Wicked Questions), hear everyone before the loudest (1-2-4-All), find meaning without words (Drawing Together). '
-      + 'Weigh them against the plain steps (talk, build, critique) for this topic, and in your Why: line name the structure that fits it best and say why you used it or did not.',
+      + 'Weigh them against the plain steps (talk, build, critique, and build and judge for making something in versions) for this topic, and in your Why: line name the structure that fits it best and say why you used it or did not.',
     menu(custom),
     'Your proposal stays private until everyone replies.',
   ].join('\n');

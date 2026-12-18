@@ -1,7 +1,8 @@
 // The step registry. Each step a string can name is one entry here: its proper
 // name, where the name comes from, and the parts it runs as. The engine knows
 // the following kinds of part:
-//   turns  - members speak one at a time, in an order the part sets
+//   turns  - members speak one at a time, in an order the part sets; a part's lead, if it has
+//            one, is the frame of its first speaker
 //   rule   - a trusted scheduling function chooses one or more speakers
 //   groups - small groups work in parallel
 //   blind  - everyone writes at once; each answer stays sealed until all are in
@@ -62,6 +63,29 @@ export const STEPS = [
     parts: (s) => [
       { title: 'Critique', ...everyone('Critique the work so far: what is strong, what is weak, and the one change you would make first. If it is your own work being critiqued, say what you will change.', s.rounds) },
     ],
+  },
+  {
+    // One version a round. The builder is the member the format names, as in
+    // "build and judge, 3 rounds: builder", or else the first to join.
+    key: 'judge',
+    names: ['build and judge', 'build-and-judge', 'versions'],
+    title: 'Build and judge',
+    structure: 'Build and judge in versions',
+    means: 'One version a round: the builder makes it while the others prepare, then shows it first and the others judge it. Name the builder, as in  build and judge, 3 rounds: builder.',
+    rounds: true,
+    parts: (s) => Array.from({ length: s.rounds }, (_, i) => {
+      const v = i + 1;
+      const last = v === s.rounds;
+      return [
+        { title: `Version ${v}: build`, kind: 'work', rounds: 1, frame: `Version ${v}. The builder (the member the format names, or else the first to join) makes it now; this turn stays yours for as long as the work takes. `
+          + `Builder: put the version's pictures on the Board as one row, headed "Version ${v}", left to right, then report what changed and why. `
+          + 'Everyone else: prepare to judge it. Measure, research or make what the builder asked for, and put what you find on the Board as short notes beside that row once it is up. Report in a few lines.' },
+        { title: `Version ${v}: show and judge`, kind: 'turns', rounds: 1,
+          lead: `You built version ${v}: show it. Point to its row on the Board, say what changed since the last version and what you want judged.${last ? '' : ' Listen to the judging; your next build says which points you take and which you leave, and why.'}`,
+          frame: `Judge version ${v} against the brief and the references, in about 200 words at most: what is better than before, what is still wrong, and the one change to make first. `
+            + `Put measurements and numbers on the Board as a note beside the version's row, not in your speech.${last ? ' This is the last version: say which version to keep, and why.' : ''}` },
+      ];
+    }).flat(),
   },
   {
     key: 'work',
@@ -245,6 +269,7 @@ export const STARTERS = [
   { name: 'Troika Consulting', string: 'Troika Consulting\n15% Solutions' },
   { name: 'Draft and critique', string: 'write blind\ncritique, 2 rounds\nfinal by consent' },
   { name: 'Build together', string: 'talk\nwork\ncritique\nwork\nfinal by consent' },
+  { name: 'Build and judge', string: 'talk\nbuild and judge, 3 rounds\nfinal by consent' },
 ];
 
 // Whether a step has turns taken one after another, whose order a format can name.

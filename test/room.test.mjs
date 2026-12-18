@@ -304,6 +304,25 @@ test('a member\'s turn tells it what others did to its board work since it last 
   assert.deepEqual(s.state('a').you.changes, [], 'speaking clears them');
 });
 
+// Protects: build and judge makes one version a round: a build, then a judging that the builder the
+// format names opens with a frame of its own, and the last judging asks which version to keep.
+test('build and judge runs a build and a judging per version, the named builder opening each judging', () => {
+  const s = drive('build and judge, 2 rounds: b', ['a', 'b', 'c']);
+  const turns = [];
+  while (s.state().room.status === 'running') {
+    const st = s.state();
+    const id = st.due.waitingOn[0].id;
+    turns.push({ title: st.part.title, id, frame: s.state(id).you.frame });
+    s.next();
+  }
+  assert.deepEqual([...new Set(turns.map((t) => t.title))], ['Version 1: build', 'Version 1: show and judge', 'Version 2: build', 'Version 2: show and judge']);
+  const judging = (v) => turns.filter((t) => t.title === `Version ${v}: show and judge`);
+  assert.deepEqual(judging(1).map((t) => t.id), ['b', 'a', 'c'], 'the builder opens each judging');
+  assert.match(judging(1)[0].frame, /^You built version 1/);
+  assert.doesNotMatch(judging(1)[1].frame, /which version to keep/);
+  assert.match(judging(2)[1].frame, /which version to keep/);
+});
+
 // Protects: the message that tells of a link comes from the hub, and a room stored while the link's
 // ends overwrote that sender reads as from the hub again once loaded.
 test('a link\'s message comes from the hub, in a new room and in one stored with the ends as its sender', () => {

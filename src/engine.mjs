@@ -207,7 +207,7 @@ function enterPart(room, events) {
     const ordered = step.order ? [...people].sort((a, b) => rank(a) - rank(b)).map((m) => m.id) : ids;
     const schedule = spec.schedule
       ? def.schedule(people).map((t) => ({ member: t.member.id, frame: t.frame }))
-      : Array.from({ length: spec.rounds }, (_, r) => ordered.map((m) => ({ member: m, frame: spec.frame, round: r + 1 }))).flat();
+      : Array.from({ length: spec.rounds }, (_, r) => ordered.map((m, k) => ({ member: m, frame: spec.lead && !r && !k ? spec.lead : spec.frame, round: r + 1 }))).flat();
     room.part = { kind: 'turns', title: spec.title, frame: spec.frame ?? null, schedule, i: 0 };
   } else if (spec.kind === 'blind') {
     room.part = { kind: 'blind', title: spec.title, frame: spec.frame, private: Boolean(spec.private), waiting: [...ids], sealed: {} };
