@@ -86,6 +86,8 @@ export function actionsFor(room, viewer) {
   add('link', {}, ['from', 'to', 'label'], items.length < 2 && blocked('A link joins two items, and the board has fewer.'));
   add('sketch', {}, ['title', 'section', 'html', ...where]);
   add('place', {}, ['id', ...where], !items.length && blocked('There is nothing on the board to place yet.'));
+  add('remove', {}, ['id', 'reason'], !items.some((x) => !x.removed) && blocked('There is nothing on the board to remove.'));
+  add('restore', {}, ['id'], !items.some((x) => x.removed) && blocked('Nothing on the board has been removed.'));
   return list;
 }
 

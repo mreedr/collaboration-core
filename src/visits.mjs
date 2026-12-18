@@ -82,9 +82,12 @@ export function recap(room) {
     question: q.question, options: (q.options ?? []).map((o) => o.label ?? o),
   }));
   const questions = open.map((q) => q.question);
-  const important = room.board.notes.filter((n) => n.important);
-  const notes = room.board.notes.filter((n) => !n.important).slice(-5);
-  const sketches = room.board.sketches.slice(-3).map(({ id, title, version }) => ({ id, title, version }));
+  // What was removed from the board leaves the brief too.
+  const gone = new Set(room.board.sketches.filter((s) => s.removed).map((s) => s.line));
+  for (const s of room.board.sketches) if (s.line && !s.removed && room.board.sketches.findLast((x) => x.line === s.line) === s) gone.delete(s.line);
+  const important = room.board.notes.filter((n) => n.important && !n.removed);
+  const notes = room.board.notes.filter((n) => !n.important && !n.removed).slice(-5);
+  const sketches = room.board.sketches.filter((s) => !gone.has(s.line)).slice(-3).map(({ id, title, version }) => ({ id, title, version }));
   const latest = room.messages.findLast((m) => m.kind === 'decision');
   const lastVisit = room.messages.findLast((m) => m.completedVisit);
   const accepted = room.messages.findLast((m) => m.kind === 'decision' && m.draft && m.n >= (lastVisit?.visit ?? 1));

@@ -211,7 +211,7 @@ async function roomPage(id, gen, focus = null) {
       deletable(s.room.status, s.members.filter((m) => m.status === 'active').length)
         ? h('button.quiet.small', { onclick: async () => { if (await deleteRoom(id, s.room.name)) location.hash = '#/'; } }, 'Delete room') : null),
     s.room.topic && s.room.topic !== s.room.name ? topicBlock(id, s.room.topic) : null));
-    const notes = room.board?.notes.filter((n) => !n.replacedBy).length ?? 0;
+    const notes = room.board?.notes.filter((n) => !n.replacedBy && !n.removed).length ?? 0;
     tabs.replaceChildren(
       h(`button.tab${room.tab === 'talk' ? '.on' : ''}`, { onclick: () => setTab('talk') }, 'Conversation'),
       h(`button.tab${room.tab === 'board' ? '.on' : ''}`, { onclick: () => setTab('board') }, `Board${notes ? ` · ${notes}` : ''}`));
@@ -552,12 +552,15 @@ function canvasFor(room, send, view) {
   const empty = h('p.empty.soft', 'Nothing on the board yet. Notes and sketches appear here, each at its place.');
   const viewport = h('div.viewport', layer, empty);
   const zoom = h('span.small.soft.zoom');
-  const c = { cam: { x: 40, y: 60, k: 1 }, els: new Map(), fitted: false, board: null, canPlace: false, canMark: false };
-  const tools = h('div.tools',
+  const c = { cam: { x: 40, y: 60, k: 1 }, els: new Map(), fitted: false, board: null, canPlace: false, canMark: false, canRemove: false, canRestore: false };
+  // What was taken off the board, kept with who removed it and why, and one click from coming back.
+  const tray = h('div.tray', { hidden: true });
+  const removedBtn = h('button.quiet.small', { hidden: true, title: 'What was removed from the board', onclick: () => { tray.hidden = !tray.hidden; } });
+  const tools = h('div.tools', removedBtn,
     h('button.quiet.small', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'), zoom,
     h('button.quiet.small', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
     h('button.quiet.small', { title: 'Show everything', onclick: () => fit() }, 'Fit'));
-  c.node = h('section.canvas', viewport, tools);
+  c.node = h('section.canvas', viewport, tools, tray);
 
   const applyCam = () => {
     const { x, y, k } = c.cam;
@@ -661,15 +664,37 @@ function canvasFor(room, send, view) {
     it.el.classList.toggle('important', Boolean(x.important));
     if (kind === 'sketch') {
       it.el.querySelector('.caption').replaceChildren(...[h('strong', x.title), h('span.soft', ` ${x.id}${x.version > 1 ? ` · v${x.version}` : ''} · ${x.byName}`),
-        x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null].filter(Boolean));
+        x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null, removeButton(x)].filter(Boolean));
       it.el.title = `${x.title} — click to open it large`;
       return;
     }
     it.el.querySelector('.caption').replaceChildren(...[h('span', `${x.id} · ${x.byName}${x.group ? ` · ${x.group}` : ''}`),
       x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null,
-      c.canMark ? h('button.quiet.small.star', { title: x.important ? 'Leave out of the brief' : 'Keep in the brief', onclick: () => send('markNote', { id: x.id, important: !x.important }) }, x.important ? '★' : '☆') : null].filter(Boolean));
+      c.canMark ? h('button.quiet.small.star', { title: x.important ? 'Leave out of the brief' : 'Keep in the brief', onclick: () => send('markNote', { id: x.id, important: !x.important }) }, x.important ? '★' : '☆') : null,
+      removeButton(x)].filter(Boolean));
     it.el.querySelector('.body').replaceChildren(h('div', x.text), ...(history.length
       ? [h('div.small.soft.earlier', { title: history.map((o) => `${o.id}: ${o.text}`).join('\n') }, `replaces ${history.map((o) => o.id).join(', ')}`)] : []));
+  }
+
+  function removeButton(x) {
+    if (!c.canRemove) return null;
+    return h('button.quiet.small.remove', { title: 'Take it off the board (it is kept, and can be restored)', onclick: (e) => {
+      e.stopPropagation();
+      const reason = prompt(`Remove ${x.id} from the board? Say why, if you like:`, '');
+      if (reason !== null) send('remove', reason.trim() ? { id: x.id, reason: reason.trim() } : { id: x.id });
+    } }, '✕');
+  }
+
+  function fillTray(b) {
+    const newestSketch = new Map(b.sketches.map((s) => [s.line ?? s.title, s.id]));
+    const gone = [...b.notes.filter((n) => n.removed), ...b.sketches.filter((s) => s.removed && newestSketch.get(s.line ?? s.title) === s.id)];
+    removedBtn.hidden = !gone.length;
+    removedBtn.textContent = `Removed · ${gone.length}`;
+    if (!gone.length) tray.hidden = true;
+    tray.replaceChildren(h('div.small.soft', 'Removed from the board, kept here'), ...gone.map((x) => h('div.removed',
+      h('div', h('strong', x.id), ' ', x.title ?? x.text),
+      h('div.small.soft', `by ${x.byName} · removed by ${x.removedByName ?? x.removedBy}${x.removedWhy ? `: ${x.removedWhy}` : ''}`),
+      c.canRestore ? h('button.small', { onclick: () => send('restore', { id: x.id }) }, 'Restore') : null)));
   }
 
   // Links are arrows from edge to edge, following a revised note or sketch to its newest version.
@@ -705,10 +730,14 @@ function canvasFor(room, send, view) {
     c.board = b;
     c.canPlace = actions.some((a) => a.type === 'place' && a.allowed);
     c.canMark = actions.some((a) => a.type === 'markNote' && a.allowed);
+    c.canRemove = actions.some((a) => a.type === 'remove' && a.allowed);
+    c.canRestore = actions.some((a) => a.type === 'restore' && a.allowed);
+    fillTray(b);
     const byId = new Map(b.notes.map((n) => [n.id, n]));
     const earlier = (n) => { const out = []; for (let o = byId.get(n.replaces); o; o = byId.get(o.replaces)) out.push(o); return out; };
     const newestSketch = new Map(b.sketches.map((s) => [s.line ?? s.title, s.id]));
-    const live = [...b.notes.filter((n) => !n.replacedBy).map((n) => [n, 'note']), ...b.sketches.filter((s) => newestSketch.get(s.line ?? s.title) === s.id).map((s) => [s, 'sketch'])];
+    const live = [...b.notes.filter((n) => !n.replacedBy).map((n) => [n, 'note']), ...b.sketches.filter((s) => newestSketch.get(s.line ?? s.title) === s.id).map((s) => [s, 'sketch'])]
+      .filter(([x]) => !x.removed);
     // A server older than the canvas sends items with no place: lay those out a row per section.
     const rows = [...new Set(live.map(([x]) => x.section))];
     live.forEach(([x, kind], i) => {

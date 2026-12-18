@@ -237,6 +237,36 @@ test('board items flow along their section\'s row until someone moves them, and 
   s.send('a', 'link', { from: 'n3', to: 's1', label: 'shown in' });
 });
 
+// Protects: a board can end clean without losing anything. Anyone removes any item it can see,
+// the room is told why, the item and its arrows leave the canvas and the brief, and restore puts
+// it back where it was.
+test('a removed item leaves the board but is kept, and restore puts it back where it was', () => {
+  const s = drive('talk', ['a', 'b']);
+  s.send('a', 'note', { section: 'Scenes', text: 'Scene 1: the platform', important: true });
+  s.send('a', 'sketch', { section: 'Scenes', title: 'Scene 2', html: '<svg viewBox="0 0 800 500"></svg>' });
+  s.send('b', 'link', { from: 'n1', to: 's1', label: 'then' });
+  const where = s.read().board.notes[0].place;
+
+  s.send('b', 'remove', { id: 'n1', reason: 'cut: the story starts on the train' });
+  s.send('b', 'remove', { id: 's1' });
+  const b = s.read('a').board;
+  assert.deepEqual([b.notes[0].removed, b.notes[0].removedByName, b.notes[0].removedWhy], [true, 'B', 'cut: the story starts on the train']);
+  assert.equal(b.sketches[0].removed, true);
+  assert.match(s.room.messages.at(-2).text, /B removed n1: cut: the story starts on the train/);
+  assert.deepEqual(s.read('a').brief.important, [], 'a removed note leaves the brief');
+  refused(() => s.send('a', 'place', { id: 'n1', at: { x: 0, y: 0 } }), 'invalid');
+  refused(() => s.send('a', 'link', { from: 's1', to: 'n1' }), 'invalid');
+  s.send('a', 'note', { section: 'Scenes', text: 'Scene 1, on the train' });
+  assert.deepEqual([s.read().board.notes[1].place.x, s.read().board.notes[1].place.y], [where.x, where.y], 'a removed item frees its place in the row');
+
+  s.send('a', 'restore', { id: 'n1' });
+  const back = s.read('b').board.notes[0];
+  assert.equal(back.removed, undefined);
+  assert.deepEqual(back.place, where);
+  assert.deepEqual(s.read('a').brief.important, ['n1']);
+  refused(() => s.send('a', 'restore', { id: 'n1' }), 'invalid');
+});
+
 // Protects: an item placed under a note never covers its text, however short a size the note was
 // given, and a move shows in the conversation so the room's history says where a card went.
 test('a note is never shorter than its text, and a move is told in the conversation', () => {

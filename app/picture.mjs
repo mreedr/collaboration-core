@@ -21,9 +21,10 @@ function edgePoint(p, q) {
 // The page to photograph, and its size. `board` is a read's board for the viewer; `html(id)`
 // gives a sketch's HTML; `around` names an item to show up close, with what is near it.
 export function boardPage(board, html, { around } = {}) {
-  const notes = board.notes.filter((n) => !n.replacedBy);
+  // What was removed is left out, as on the page.
+  const notes = board.notes.filter((n) => !n.replacedBy && !n.removed);
   const newest = new Map(board.sketches.map((s) => [s.line ?? s.title, s.id]));
-  const sketches = board.sketches.filter((s) => newest.get(s.line ?? s.title) === s.id);
+  const sketches = board.sketches.filter((s) => newest.get(s.line ?? s.title) === s.id && !s.removed);
   const items = [...notes, ...sketches];
   if (!items.length) return null;
   const byId = new Map(items.map((x) => [x.id, x]));

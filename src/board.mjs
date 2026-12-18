@@ -50,6 +50,7 @@ export function addNote(room, by, { section, group, text, important, replaces, a
     if (!old) throw new Refusal(`There is no note ${replaces} to replace.`, 404);
     if (by !== 'host' && old.by !== by) throw new Refusal(`${replaces} is ${nameOf(room, old.by)}'s note; you can replace only your own.`, 403, 'forbidden');
     if (old.replacedBy) throw new Refusal(`${replaces} was already replaced by ${old.replacedBy}; replace that one.`, 400);
+    if (old.removed) throw new Refusal(`${replaces} was removed; restore it before replacing it.`, 400);
   }
   const note = { id: `n${room.board.notes.length + 1}`, section: (section || old?.section || 'Notes').trim().slice(0, 60), group: (group ?? old?.group ?? '').trim().slice(0, 60), text: text.trim(), by, at: room.updatedAt };
   if (important === true || (important === undefined && old?.important)) note.important = true;
@@ -73,8 +74,7 @@ export function markNote(room, { id, important }) {
 // A link is an arrow between two items on the board: notes, sketches or one of each.
 export function addLink(room, by, { from, to, label }) {
   if (!from || !to) throw new Refusal('Link two items by their ids, such as n1 and s2.', 400);
-  visibleItem(room, from, by);
-  visibleItem(room, to, by);
+  for (const id of [from, to]) if (visibleItem(room, id, by).removed) throw new Refusal(`${id} was removed; restore it to link it.`, 400);
   // Anyone may link any two items it can see, as anyone may move them: sorting others' work is part
   // of using the board. The arrow keeps who drew it, and the conversation is told.
   if (from === to) throw new Refusal(`A link joins two different items; ${from} was given twice.`, 400);

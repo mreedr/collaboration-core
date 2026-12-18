@@ -21,7 +21,7 @@ import { active, member, nameOf, names, say, toOpen } from './messages.mjs';
 import { due } from './turns.mjs';
 
 export { pinFile, unpinFile, addNote, addLink, addSketch, markNote } from './board.mjs';
-export { placeItem } from './canvas.mjs';
+export { placeItem, removeItem, restoreItem } from './canvas.mjs';
 export { SCHEMA, createRoom, upgrade } from './snapshot.mjs';
 export { due, dueKey, turnOf, frameFor } from './turns.mjs';
 export { Refusal, stringOf };

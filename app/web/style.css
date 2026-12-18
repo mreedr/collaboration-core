@@ -183,6 +183,9 @@ dialog pre { margin: 0; padding: 14px; max-height: 70vh; overflow: auto; white-s
 .placing .item:hover .grip { opacity: 1; }
 .canvas .tools { position: absolute; right: 10px; top: 10px; display: flex; align-items: center; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px 4px; }
 .canvas .zoom { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.canvas .tray { position: absolute; right: 10px; top: 48px; width: 300px; max-height: 60%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.canvas .tray .removed { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; overflow-wrap: anywhere; }
+.canvas .item .caption .remove { margin-left: auto; }
 .canvas .empty { position: absolute; left: 20px; top: 16px; margin: 0; }
 
 [hidden] { display: none !important; }

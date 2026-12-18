@@ -19,10 +19,10 @@ const SIDES = ['right', 'below', 'left', 'above', 'over'];
 const noteHeight = (text, w) => 52 + 20 * Math.ceil((1.2 * text.length) / Math.max(8, Math.floor((w - 24) / 7.5)));
 const fitText = (item, s) => (item.text === undefined ? s : { ...s, h: Math.max(s.h, noteHeight(item.text, s.w)) });
 
-// Notes that were not replaced, and the newest sketch of each line of versions.
+// Notes that were not replaced, and the newest sketch of each line of versions, less what was removed.
 export function liveItems(board) {
   const newest = new Map(board.sketches.map((s) => [s.line, s.id]));
-  return [...board.notes.filter((n) => !n.replacedBy), ...board.sketches.filter((s) => newest.get(s.line) === s.id)];
+  return [...board.notes.filter((n) => !n.replacedBy), ...board.sketches.filter((s) => newest.get(s.line) === s.id)].filter((x) => !x.removed);
 }
 
 export function findItem(board, id) {
@@ -111,6 +111,7 @@ export function placeNew(board, item, body, before = null, see) {
 export function placeItem(room, by, { id, at, near, side, size }) {
   const item = visibleItem(room, id, by);
   const opened = openers(room);
+  if (item.removed) throw new Refusal(`${id} was removed; restore it to place it.`, 400);
   if (!isLive(room.board, item)) throw new Refusal(`${id} was revised; place the newest of its line.`, 400);
   if (at === undefined && near === undefined && size === undefined) throw new Refusal('Say where: at, near (with side) or size.', 400);
   const s = sizeOf(size, { w: item.place.w, h: item.place.h });
@@ -124,6 +125,37 @@ export function placeItem(room, by, { id, at, near, side, size }) {
     say(room, 'hub', 'board', `Board · ${nameOf(room, by)} moved ${id} ${where}`, { [item.text === undefined ? 'sketch' : 'note']: id, ...seal });
   }
   return [{ type: 'item.placed', data: { id, ...item.place } }];
+}
+
+// Takes an item off the canvas, or puts it back where it was. Anyone in the room may, as anyone may
+// move one: a board is a draft that should end clean. Nothing is lost: a removed item keeps its place,
+// its content and who removed it and why, the conversation is told, and restore undoes it.
+export function removeItem(room, by, { id, reason }) {
+  const item = visibleItem(room, id, by);
+  if (item.removed) throw new Refusal(`${id} is already removed; restore brings it back.`, 400);
+  if (!isLive(room.board, item)) throw new Refusal(`${id} was revised; remove the newest of its line.`, 400);
+  item.removed = true;
+  item.removedBy = by;
+  const why = (reason ?? '').trim().slice(0, 200);
+  if (why) item.removedWhy = why; else delete item.removedWhy;
+  told(room, by, item, `removed ${id}${why ? `: ${why}` : ''}`);
+  return [{ type: 'item.removed', data: { id } }];
+}
+
+export function restoreItem(room, by, { id }) {
+  const item = visibleItem(room, id, by);
+  if (!item.removed) throw new Refusal(`${id} is on the board; there is nothing to restore.`, 400);
+  const newer = item.line && room.board.sketches.findLast((s) => s.line === item.line);
+  if (newer && newer !== item) throw new Refusal(`${id} was drawn again since as ${newer.id}; restore that one, or place it.`, 400);
+  delete item.removed; delete item.removedBy; delete item.removedWhy;
+  told(room, by, item, `restored ${id}`);
+  return [{ type: 'item.restored', data: { id } }];
+}
+
+// A change to an item, told to everyone who can see the item.
+function told(room, by, item, what) {
+  const seal = item.sealed && !openers(room).has(item.sealed) ? { audience: [item.by], sealed: true } : {};
+  say(room, 'hub', 'board', `Board · ${nameOf(room, by)} ${what}`, { [item.text === undefined ? 'sketch' : 'note']: item.id, ...seal });
 }
 
 // Rooms from before the canvas: each sketch joins the line of the first sketch of its title, and

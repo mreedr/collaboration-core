@@ -127,6 +127,10 @@ Every answer ends with the one command to run next. Run it. In short:
   under a note use "near" with "side":"below" rather than guessing its height. Links are arrows, between
   notes, sketches or one of each.
   place   -d '{"type":"place","body":{"id":"n3","near":"s2","side":"below"}}'   moves any item; also "at", "size"
+  remove  -d '{"type":"remove","body":{"id":"s4","reason":"scene cut: the train is now at night"}}'
+          Takes any item off the board, so the board ends as a clean, finished picture: a cut scene, a
+          duplicate, an idea the room dropped. It is kept, with who removed it and why, and the room is told;
+          restore puts it back where it was:  -d '{"type":"restore","body":{"id":"s4"}}'
   look    curl -s "${base}/picture" -H "authorization: Bearer $(cat ${file})" -o board.png    then open board.png to view it
           A picture of the board as you see it; add ?around=s4 for one item up close, with what is near it.
           Look after you draw or place something, before your turn ends: does the drawing read, does a layer

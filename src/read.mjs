@@ -171,7 +171,7 @@ function boardOf(room, viewer) {
   const see = (x) => canSee(x, viewer, opened);
   const shown = (x) => {
     const { sealed, ...rest } = x;
-    return { ...rest, byName: nameOf(room, x.by), ...(sealed && !opened.has(sealed) && { sealed: true }) };
+    return { ...rest, byName: nameOf(room, x.by), ...(x.removedBy && { removedByName: nameOf(room, x.removedBy) }), ...(sealed && !opened.has(sealed) && { sealed: true }) };
   };
   const notes = room.board.notes.filter(see);
   const ids = new Set([...notes, ...room.board.sketches.filter(see)].map((x) => x.id));
