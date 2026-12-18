@@ -41,7 +41,7 @@ export function findItem(board, id) {
 // see it meanwhile in `sealedFor`.
 export function tell(room, by, text, extra = {}, item = null) {
   const seal = sealFor(room, by);
-  const m = say(room, 'hub', 'board', text, { ...extra, ...seal });
+  const m = say(room, 'hub', 'board', text, { ...extra, by, ...seal });
   if (item && seal.audience) { item.sealed = m.n; item.sealedFor = seal.audience; }
 }
 
@@ -146,7 +146,7 @@ export function placeItem(room, by, { id, at, near, side, size }) {
     const where = near !== undefined ? `${{ right: 'right of', left: 'left of', below: 'below', above: 'above', over: 'over' }[side ?? 'right']} ${near}` : `to ${item.place.x}, ${item.place.y}`;
     // Moving a sealed item is told only to those who can see it.
     const seal = sealOf(room, item);
-    say(room, 'hub', 'board', `Board · ${nameOf(room, by)} moved ${id} ${where}`, { [item.text === undefined ? 'sketch' : 'note']: id, ...seal });
+    say(room, 'hub', 'board', `Board · ${nameOf(room, by)} moved ${id} ${where}`, { [item.text === undefined ? 'sketch' : 'note']: id, by, ...seal });
   }
   return [{ type: 'item.placed', data: { id, ...item.place } }];
 }
@@ -179,7 +179,7 @@ export function restoreItem(room, by, { id }) {
 // A change to an item, told to everyone who can see the item.
 function told(room, by, item, what) {
   const seal = sealOf(room, item);
-  say(room, 'hub', 'board', `Board · ${nameOf(room, by)} ${what}`, { [item.text === undefined ? 'sketch' : 'note']: item.id, ...seal });
+  say(room, 'hub', 'board', `Board · ${nameOf(room, by)} ${what}`, { [item.text === undefined ? 'sketch' : 'note']: item.id, by, ...seal });
 }
 
 // Rooms from before the canvas: each sketch joins the line of the first sketch of its title, and

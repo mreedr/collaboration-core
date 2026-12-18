@@ -119,6 +119,17 @@ function steersFor(room, id) {
   return room.messages.filter((x) => x.kind === 'steer' && x.n > last).slice(-3).map((x) => ({ n: x.n, text: x.text, at: x.at }));
 }
 
+// What others did to a member's own board work since it last spoke: moves, removals, restores, and
+// links to or from it. A turn opens with it, so a member need not re-read the room to find it.
+function changesFor(room, id, opened) {
+  const m = room.members.find((x) => x.id === id);
+  const last = m?.spoke ?? room.messages.findLast((x) => x.from === id)?.n ?? 0;
+  const mine = new Set([...room.board.notes, ...room.board.sketches].filter((x) => x.by === id).map((x) => x.id));
+  const touches = (x) => [x.note, x.sketch, x.from, x.to].some((i) => i && mine.has(i));
+  const all = room.messages.filter((x) => x.n > last && x.kind === 'board' && x.by && x.by !== id && touches(x) && canRead(x, id, opened));
+  return all.slice(-8).map((x) => ({ n: x.n, text: x.text.replace(/^Board · /, '') }));
+}
+
 function stateOf(room, who) {
   const d = due(room);
   const turn = who.host ? null : turnOf(room, who.id);
@@ -134,7 +145,7 @@ function stateOf(room, who) {
         persistent: Boolean(room.settings.persistent), continuous: Boolean(room.settings.continuous),
       },
     },
-    you: { ...who, turn, frame: turn ? frameFor(d, who.id) : null, steers: who.host ? [] : steersFor(room, who.id) },
+    you: { ...who, turn, frame: turn ? frameFor(d, who.id) : null, steers: who.host ? [] : steersFor(room, who.id), changes: who.host ? [] : changesFor(room, who.id, openers(room)) },
     due: {
       kind: dueKind(room),
       waitingOn: d.members.map((id) => person(room, id)),

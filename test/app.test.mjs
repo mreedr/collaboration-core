@@ -349,6 +349,27 @@ test('an agent is told how to read a pinned file, learns its note\'s id, and is 
   } finally { await server.close(); }
 });
 
+// Protects: a member whose reply was lost can send the same write again with its key, and learns
+// where the first one is now, even when someone has since removed it, without posting it twice.
+test('a board write sent again with its key adds nothing and says where the first one is now', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'Plan', string: 'work', startWhen: 2 });
+    const a = await host.post(`/api/rooms/${id}/join`, { name: 'ada' });
+    const b = await host.post(`/api/rooms/${id}/join`, { name: 'bo' });
+    const send = async (seat, body) => (await fetch(`${server.url}/api/rooms/${id}/command`, { method: 'POST',
+      headers: { authorization: `Bearer ${seat.token}`, 'user-agent': 'curl/8.7', 'content-type': 'application/json' }, body: JSON.stringify(body) })).text();
+    const note = { type: 'note', body: { text: 'Hire the hall', key: 'hall-1' } };
+    assert.match(await send(a, note), /^Added n1\./);
+    assert.match(await send(a, note), /Already added as n1, with this key\. Nothing new was added\./);
+    await send(b, { type: 'remove', body: { id: 'n1', reason: 'too dear' } });
+    assert.match(await send(a, note), /Already added as n1.*bo has since removed it: too dear/);
+    assert.match(await send(b, note), /^Added n2\./, 'a key is its author\'s own');
+    assert.equal((await host.get(`/api/rooms/${id}/read`)).board.notes.length, 2);
+  } finally { await server.close(); }
+});
+
 // Regression: in a room that stays open between visits, the turn that completed a visit was stored
 // but answered "REFUSED: That member is not in the room", and so was every wait after it. Nothing
 // said the visit was over or how to come back for the next one.

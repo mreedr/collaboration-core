@@ -23,6 +23,14 @@ const LIMIT = 256 * 1024;
 // The returned host API lets the same process open rooms, act as host and read them.
 // hostFile: a file to keep the host's sign-in key in, so a --secure server that restarts keeps its
 // sign-in link and the host stays signed in; without it, or with newHostLink, each start makes a new one.
+// A write sent again with its key: where the first one is now, so the member neither loses it nor posts it twice.
+function repeated(room, item) {
+  const name = (id) => room.members.find((m) => m.id === id)?.name ?? id;
+  const newer = item.replacedBy ?? (item.line && room.board.sketches.findLast((s) => s.line === item.line && s.id !== item.id && s.version > item.version)?.id);
+  const now = item.removed ? `; ${name(item.removedBy)} has since removed it${item.removedWhy ? `: ${item.removedWhy}` : ''}` : newer ? `; it has since been revised as ${newer}` : '';
+  return `Already added as ${item.id}, with this key${now}. Nothing new was added.`;
+}
+
 export async function startServer({ db = ':memory:', port = 4450, secure = false, tailnet = null, log = () => {}, now, onChange = null, hostFile = null, newHostLink = false } = {}) {
   const host = '127.0.0.1';
   const store = openStore(db);
@@ -241,10 +249,11 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       const { type, body: b = {} } = await body(req);
       const out = rooms.run(id, who, type, b);
       // A note or a sketch answers with its id, which links and replacements need.
-      const made = out.note ? `Added ${out.note.id}${out.note.replaces ? `, replacing ${out.note.replaces}` : ''}.`
+      const made = out.repeated ? repeated(out.room, out.note ?? out.sketch)
+        : out.note ? `Added ${out.note.id}${out.note.replaces ? `, replacing ${out.note.replaces}` : ''}.`
         : out.sketch ? `Added ${out.sketch.id}: ${out.sketch.title} v${out.sketch.version}.` : 'Done.';
       return send(res, 200, wantsText(req, u) ? `${made}\n` : { ok: true, revision: out.room.revision,
-        ...(out.note && { note: out.note.id }), ...(out.sketch && { sketch: out.sketch.id }) });
+        ...(out.note && { note: out.note.id }), ...(out.sketch && { sketch: out.sketch.id }), ...(out.repeated && { repeated: true }) });
     }
     throw new Refusal('Not found.', 404);
   }

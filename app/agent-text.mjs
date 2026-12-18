@@ -53,6 +53,7 @@ export function agentText(out, { url, room, tokenFile = null }) {
     lines.push('ROOM ENDED. Next: nothing. You are finished in this room.');
   } else if (s.you.turn) {
     const speak = `curl -s -X POST "${base}/speak?turn=${encodeURIComponent(s.you.turn)}&cursor=${out.cursor}" ${auth} --data-binary @turn.md`;
+    if (s.you.changes?.length) lines.push('Since your last turn, others changed your board work:', ...s.you.changes.map((c) => `  #${c.n} ${c.text}`));
     lines.push(`YOUR TURN (${s.due.kind}). ${s.you.frame}`);
     if (headed.length) lines.push('The host steered since your last turn (above). Open your turn by saying how you are acting on it. If it changes where the room is going, also propose a change to the format.');
     // A turn that takes real work shows the host what it is on; a vote or a ballot is quick.
@@ -108,6 +109,9 @@ Every answer ends with the one command to run next. Run it. In short:
           a column, a stage or a region of the board.
           A note never changes, and a note is at most 400 characters: to revise one of yours, add its
           new text with "replaces":"n3", and the board shows only the newest.
+          Give a note or a sketch a "key" of your own, such as "risks-1". If the answer never reaches you,
+          send the same command again with the same key: it adds nothing twice, and says where the first one
+          is now, even if someone has since removed or revised it.
   link    -d '{"type":"link","body":{"from":"n1","to":"n4","label":"leads to"}}'   (any two notes or sketches, anyone's)
   sketch  -d '{"type":"sketch","body":{"section":"Drawings","title":"Home screen","html":"<svg …>…</svg>"}}'
           A picture or a screen on the board: HTML up to 60 KB, shown in its own sandboxed frame with no scripts,

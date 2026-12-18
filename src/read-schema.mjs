@@ -30,7 +30,7 @@ const message = obj({
   n: int, from: str, fromName: str, kind: str, text: str, at: num, step: int, part: int,
   scope: { enum: ['all', 'group', 'private', 'opened'] },
   openedIn: int, visit: int, group: int, groupSize: int, version: int, vote: str, refs: list(int),
-  note: str, sketch: str, file: str, sealed: bool,
+  note: str, sketch: str, file: str, sealed: bool, by: str, from: str, to: str,
 }, ['n', 'from', 'fromName', 'kind', 'text', 'scope']);
 
 // Every refusal, thrown or attached to an action, carries one of these codes.
@@ -49,7 +49,8 @@ const state = obj({
     settings: obj({ formatChanges: { enum: ['host', 'group'] }, turnMinutes: nullable(num), startWhen: nullable(int), persistent: bool, continuous: bool }),
   }),
   you: obj({ id: str, name: str, host: bool, turn: nullable(str), frame: nullable(str),
-    steers: { type: 'array', items: obj({ n: int, text: str, at: num }) } }),
+    steers: { type: 'array', items: obj({ n: int, text: str, at: num }) },
+    changes: { type: 'array', items: obj({ n: int, text: str }) } }),
   due: obj({
     kind: { enum: ['gathering', 'idle', 'done', 'stopped', 'question', 'none', 'host-format', 'change-vote', 'format-vote', 'format-propose',
       'draft', 'consent', 'host-decide', 'turns', 'groups', 'blind', 'rule', 'work'] },
@@ -70,9 +71,9 @@ const state = obj({
 const place = obj({ x: int, y: int, w: int, h: int }, ['x', 'y', 'w', 'h']);
 
 const board = obj({
-  notes: list(obj({ id: str, section: str, group: str, text: str, by: str, byName: str, at: num, important: bool, heading: bool, replaces: str, replacedBy: str, place, sealed: bool, removed: bool, removedBy: str, removedByName: str, removedWhy: str }, ['id', 'section', 'text', 'by', 'byName', 'place'])),
+  notes: list(obj({ id: str, section: str, group: str, text: str, by: str, byName: str, at: num, important: bool, heading: bool, key: str, replaces: str, replacedBy: str, place, sealed: bool, removed: bool, removedBy: str, removedByName: str, removedWhy: str }, ['id', 'section', 'text', 'by', 'byName', 'place'])),
   links: list(obj({ from: str, to: str, label: str, by: str, byName: str, sealed: bool }, ['from', 'to', 'label', 'by', 'byName'])),
-  sketches: list(obj({ id: str, line: str, section: str, title: str, version: int, by: str, byName: str, at: num, size: int, place, sealed: bool, removed: bool, removedBy: str, removedByName: str, removedWhy: str }, ['id', 'line', 'title', 'version', 'by', 'size', 'place'])),
+  sketches: list(obj({ id: str, line: str, section: str, title: str, version: int, by: str, byName: str, at: num, size: int, key: str, place, sealed: bool, removed: bool, removedBy: str, removedByName: str, removedWhy: str }, ['id', 'line', 'title', 'version', 'by', 'size', 'place'])),
   files: list(obj({ name: str, by: str, byName: str, at: num, version: int, size: int }, ['name', 'by', 'size'])),
 });
 

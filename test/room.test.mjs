@@ -284,6 +284,26 @@ test('a removed item leaves the board but is kept, and restore puts it back wher
   refused(() => s.send('a', 'restore', { id: 'n1' }), 'invalid');
 });
 
+// Protects: a turn opens with what others did to the member's own board work since it last spoke,
+// and leaves out its own acts and what happened to others' work.
+test('a member\'s turn tells it what others did to its board work since it last spoke', () => {
+  const s = drive('talk, 2 rounds', ['a', 'b', 'c']);
+  s.send('a', 'note', { text: 'Hire the hall' });
+  s.send('a', 'note', { text: 'Book the band' });
+  s.say('a', 'mine are up');
+  s.send('b', 'note', { text: 'Ask the council' });
+  s.send('b', 'remove', { id: 'n1', reason: 'too dear' });
+  s.send('b', 'link', { from: 'n3', to: 'n2', label: 'needs' });
+  s.send('c', 'place', { id: 'n3', at: { x: 0, y: 900 } });
+  s.send('a', 'place', { id: 'n2', at: { x: 0, y: 600 } });
+  s.say('b', 'x');
+  s.say('c', 'x');
+  const changes = s.state('a').you.changes.map((c) => c.text);
+  assert.deepEqual(changes, ['B removed n1: too dear', 'B linked n3 → n2 needs']);
+  s.say('a', 'seen');
+  assert.deepEqual(s.state('a').you.changes, [], 'speaking clears them');
+});
+
 // Protects: a heading names a part of the board: it is short, takes a heading's shape and keeps it
 // when revised.
 test('a heading is a short note shaped as a heading, and stays one when revised', () => {

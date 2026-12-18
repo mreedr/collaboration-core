@@ -40,9 +40,23 @@ export function unpinFile(room, name) {
 // ---- the board: a shared canvas of notes, sketches and the links between them ------
 // Each item has a place on the canvas (canvas.mjs); its author gives what it means.
 
+// A member whose reply was lost cannot tell a write that never arrived from one that arrived and was
+// later removed or revised. A key it chooses settles it: the same key again from the same author adds
+// nothing and answers with the item the first write made, as it now stands.
+function keyOf(key) {
+  if (key === undefined) return null;
+  const k = String(key).trim();
+  if (!k || k.length > 80) throw new Refusal('A key is 1 to 80 characters of your choosing, the same each time you send one write.', 400);
+  return k;
+}
+const repeatOf = (items, by, key) => key && items.find((x) => x.by === by && x.key === key);
+
 // A note never changes. To revise one, its author adds a note that replaces it: the new note takes
 // the old one's section, group and place in the brief, and the Board shows the newest of the line.
-export function addNote(room, by, { section, group, text, important, heading, replaces, at, near, side, size }) {
+export function addNote(room, by, { section, group, text, important, heading, replaces, at, near, side, size, key }) {
+  const k = keyOf(key);
+  const first = repeatOf(room.board.notes, by, k);
+  if (first) return { events: [], note: first, repeated: true };
   if (!text?.trim()) throw new Refusal('A note needs text.', 400);
   if (text.length > 400) throw new Refusal('Keep a note under 400 characters; say the rest in the room.', 400);
   const old = replaces === undefined ? null : room.board.notes.find((n) => n.id === replaces);
@@ -54,6 +68,7 @@ export function addNote(room, by, { section, group, text, important, heading, re
   }
   const note = { id: `n${room.board.notes.length + 1}`, section: (section || old?.section || 'Notes').trim().slice(0, 60), group: (group ?? old?.group ?? '').trim().slice(0, 60), text: text.trim(), by, at: room.updatedAt };
   if (important === true || (important === undefined && old?.important)) note.important = true;
+  if (k) note.key = k;
   // A heading names a column, a stage or a region of the board: short, drawn large, with no card.
   if (heading === true || (heading === undefined && old?.heading)) {
     if (note.text.length > 120) throw new Refusal('Keep a heading under 120 characters; it names a part of the board.', 400);
@@ -85,7 +100,7 @@ export function addLink(room, by, { from, to, label }) {
   if (room.board.links.some((l) => l.from === from && l.to === to)) throw new Refusal(`${from} → ${to} is already linked.`, 400);
   const link = { from, to, label: (label || '').trim().slice(0, 60), by };
   room.board.links.push(link);
-  tell(room, by, `Board · ${nameOf(room, by)} linked ${from} → ${to} ${link.label}`.trim(), {}, link);
+  tell(room, by, `Board · ${nameOf(room, by)} linked ${from} → ${to} ${link.label}`.trim(), { from, to }, link);
   return [{ type: 'link.added', data: { from, to } }];
 }
 
@@ -93,7 +108,10 @@ export function addLink(room, by, { from, to, label }) {
 // A sketch with the title of one its author can see is that one's next version, in its place; the old
 // ones stay, to show change over time. Versions follow a line, named by its first sketch's id, so two
 // members who drew blind under the same title keep two drawings.
-export function addSketch(room, by, { section, title, html, at, near, side, size }) {
+export function addSketch(room, by, { section, title, html, at, near, side, size, key }) {
+  const k = keyOf(key);
+  const first = repeatOf(room.board.sketches, by, k);
+  if (first) return { events: [], sketch: first, repeated: true };
   if (!title?.trim()) throw new Refusal('A sketch needs a title.', 400);
   if (!html?.trim()) throw new Refusal('A sketch needs HTML.', 400);
   if (html.length > 60 * 1024) throw new Refusal('Keep a sketch under 60 KB of HTML.', 413);
@@ -104,6 +122,7 @@ export function addSketch(room, by, { section, title, html, at, near, side, size
   const line = before?.line ?? id;
   const version = room.board.sketches.filter((s) => s.line === line).length + 1;
   const sketch = { id, line, section: (section || before?.section || 'Sketches').trim().slice(0, 60), title: t, version, size: html.length, by, at: room.updatedAt };
+  if (k) sketch.key = k;
   placeNew(room.board, sketch, { at, near, side, size }, before, (x) => canSee(x, by, opened));
   store(room, sketchKey(sketch.id), html);
   room.board.sketches.push(sketch);
