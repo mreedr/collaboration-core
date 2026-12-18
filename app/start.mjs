@@ -1,14 +1,15 @@
-#!/usr/bin/env node
-// Start the room server:  node app/start.mjs [--port 4450] [--db FILE] [--secure] [--tailnet]
+#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
+// Start the room server:  collaboration-rooms [--port 4450] [--db FILE] [--secure] [--tailnet]
+// (or node app/start.mjs). The store defaults to var/rooms.db under the folder it is started from.
 import { parseArgs } from 'node:util';
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { startServer } from './server.mjs';
 
 const { values } = parseArgs({ options: {
   port: { type: 'string', default: '4450' },
-  db: { type: 'string', default: new URL('../var/rooms.db', import.meta.url).pathname },
+  db: { type: 'string', default: resolve('var/rooms.db') },
   secure: { type: 'boolean', default: false },
   tailnet: { type: 'boolean', default: false },
 } });

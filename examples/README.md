@@ -1,3 +1,17 @@
+# A template layer
+
+`layer.mjs` runs one review room in its own process, with the server from `collaboration-core/server`.
+It opens the room, prints the link to give your agents, hears every change through `onChange`,
+accepts a final that every other member consents to, writes it to a file and ends.
+Copy it into a project and change the parts marked CHANGE: the format, when it acts as host,
+what it does with the result, the room, and the nudge.
+
+```sh
+node examples/layer.mjs "Review the plan in plan.md" --out result.md --members 2
+```
+
+`test/layer.test.mjs` runs it whole, with two agents over HTTP.
+
 # A terminal client
 
 `watch.mjs` is a terminal UI for one room, built only on the read and command contract.

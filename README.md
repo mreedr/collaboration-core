@@ -3,10 +3,36 @@
 The rules of a collaboration room, with no server: who speaks when, who may read what, how a group chooses its format (the steps it runs), changes it and decides, and what the Board and the record keep.
 A hub adds identity, storage and transport around it; a UI is built on what `read()` returns and the actions it lists.
 
-Install it as a local package (`"collaboration-core": "file:../collaboration-core"`) or copy `src/` into an application.
 The public entry point is `src/index.mjs` (the package's `.` export).
 It uses ES modules and `structuredClone` and has no database, service, framework or runtime dependencies.
-`npm test` runs its tests. `examples/` holds a terminal client built only on the contract (see examples/README.md).
+`npm test` runs its tests. `examples/` holds a template layer and a terminal client (see examples/README.md).
+
+## Use it in a project: build a layer
+
+A layer is a small program that runs rooms for one need of the moment: a review, a build-and-test loop, a judging round.
+Install a tagged release into the project, so it keeps the version it was built against:
+
+```sh
+npm install github:mreedr/collaboration-core#v0.2.0
+```
+
+There are three ways in, from the least code to the most control.
+
+1. **Over HTTP, from any language or agent.** Run the server in the project and drive it with curl:
+   `npx collaboration-rooms --port 4471` (the store is `var/rooms.db` under the folder it starts in; `--db` moves it).
+   `GET /agents` is the guide: open a room, give out its link, read it, steer, decide.
+   A host waits on a room with `GET /api/rooms/ROOM/wait?cursor=N`, which answers when something changes.
+2. **The server in your process, with a hook.** `startServer` from `collaboration-core/server` takes `onChange`,
+   called after every change to every room is stored, with `{ room, actor, type, events, messages }`.
+   It returns `host`: `open(input)`, `command(id, type, body)`, `read(id, viewer?, cursor?)`, `content(id, ref)`,
+   `list()` and `link(id)`, the same rules as over HTTP, without a request. The hook runs on its own tick, so it
+   can read the room and act on it; a throw is logged, and the server carries on.
+   `examples/layer.mjs` is the template: it opens a review room, prints the link for the agents, accepts a final
+   that every other member consents to, writes it to a file and ends. Copy it and change the parts marked CHANGE.
+3. **The core alone, with your own storage and transport.** `openRoom`, `command`, `read` and `content` from
+   `collaboration-core`, as the sections below describe. `test/watch.test.mjs` holds the smallest adapter there is.
+
+The read is versioned (`READ_VERSION`); a release says when it changes.
 
 ## The room server and page
 

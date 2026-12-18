@@ -15,10 +15,12 @@ const LIMIT = 256 * 1024;
 
 // tailnet: { ip, names } to answer on a Tailscale address too; the host is then anyone on the tailnet, unless secure.
 // now: the clock, for tests.
-export async function startServer({ db = ':memory:', port = 4450, secure = false, tailnet = null, log = () => {}, now } = {}) {
+// onChange hears of every change to every room, after it is stored (see roomService).
+// The returned host API lets the same process open rooms, act as host and read them.
+export async function startServer({ db = ':memory:', port = 4450, secure = false, tailnet = null, log = () => {}, now, onChange = null } = {}) {
   const host = '127.0.0.1';
   const store = openStore(db);
-  const rooms = roomService({ store, ...(now && { now }) });
+  const rooms = roomService({ store, onChange, log, ...(now && { now }) });
   let url = '';
   let allowed = new Set();
 
@@ -212,6 +214,15 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
   }
   return {
     url, port: actual, signIn,
+    // The host, in process: the same rules as over HTTP, without a request.
+    host: {
+      open: (input) => rooms.open(input),
+      command: (id, type, body = {}) => rooms.run(id, 'host', type, body),
+      read: (id, viewer = 'host', cursor = 0, opts) => rooms.read(id, viewer, cursor, opts),
+      content: (id, ref, viewer = 'host') => rooms.content(id, viewer, ref),
+      list: () => rooms.list(),
+      link: (id) => `${url}/join/${id}`,
+    },
     close: () => new Promise((resolve) => { rooms.stop(); server.closeAllConnections?.(); server.close(() => { store.close(); resolve(); }); }),
   };
 }

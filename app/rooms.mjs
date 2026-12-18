@@ -9,7 +9,12 @@ const NAME = /^[A-Za-z][\w.-]{0,23}$/;
 const RESERVED = ['host', 'hub'];
 const ended = (room) => ['done', 'stopped'].includes(room.status);
 
-export function roomService({ store, now = () => Date.now() }) {
+// onChange, if given, hears of every change after it is stored: { room, actor, type, events, messages }.
+// It is called on its own tick, so it may read the room and run commands of its own; a throw is logged.
+export function roomService({ store, now = () => Date.now(), onChange = null, log = () => {} }) {
+  const tell = (change) => onChange && setImmediate(() => {
+    Promise.resolve().then(() => onChange(change)).catch((e) => log(`onChange: ${e?.stack ?? e}`));
+  });
   const waiters = new Map(); // room id -> Set of callbacks, called after every change
   // When each seat last called, and how many waits it has open: kept in memory, from the server's start.
   const seen = new Map(); // `${room}/${member}` -> { at, waiting }
@@ -63,6 +68,7 @@ export function roomService({ store, now = () => Date.now() }) {
     const out = (trusted ? transition : command)(room, actor, type, body, now());
     store.save(out);
     changed(id);
+    tell({ room: id, actor, type, events: out.events, messages: out.added });
     return out;
   }
 
@@ -71,6 +77,7 @@ export function roomService({ store, now = () => Date.now() }) {
     const id = `${words.slice(0, 5).join('-').slice(0, 40)}-${shortId()}`;
     const out = openRoom({ ...input, id }, now());
     store.save(out);
+    tell({ room: id, actor: 'host', type: 'open', events: out.events, messages: out.added });
     return out.room;
   }
 
@@ -203,6 +210,7 @@ export function roomService({ store, now = () => Date.now() }) {
     // Anyone still waiting on it is answered now, with the refusal that it is gone.
     for (const f of [...(waiters.get(id) ?? [])]) { try { f(); } catch { /* answered */ } }
     waiters.delete(id);
+    tell({ room: id, actor: 'host', type: 'delete', events: [{ type: 'room.deleted', data: {}, at: now() }], messages: [] });
   }
 
   for (const id of store.ids()) schedule(id);
