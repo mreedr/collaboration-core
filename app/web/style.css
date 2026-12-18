@@ -152,4 +152,35 @@ dialog pre { margin: 0; padding: 14px; max-height: 70vh; overflow: auto; white-s
 .runs { width: 100%; border-collapse: collapse; font-size: 13px; }
 .runs td { padding: 6px 8px; border-bottom: 1px dashed var(--line); }
 
+/* the board's canvas: a dotted plane that pans and zooms; items sit at their places */
+.canvas { position: relative; }
+.viewport { position: relative; height: 72vh; min-height: 420px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); cursor: grab; touch-action: none;
+  background-color: var(--bg); background-image: radial-gradient(circle, var(--line) 1.2px, transparent 1.3px); }
+.viewport:active { cursor: grabbing; }
+.viewport { user-select: none; -webkit-user-select: none; }
+.layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.edges line { stroke: var(--accent); stroke-width: 2; }
+.edges .arrowhead { fill: var(--accent); }
+.edges text { fill: var(--soft); font-size: 13px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.section-label { position: absolute; white-space: nowrap; font-size: 15px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--soft); pointer-events: none; }
+.item { position: absolute; }
+.item .caption { position: absolute; left: 0; bottom: 100%; padding-bottom: 3px; font-size: 12px; white-space: nowrap; display: flex; gap: 4px; align-items: center; color: var(--soft); max-width: 100%; overflow: hidden; }
+.item.sketch .caption { color: var(--ink); font-size: 13px; }
+.item.note { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.item.note .body { padding: 10px 12px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.item.note.important { border-color: var(--warn); }
+.item.note .caption { bottom: auto; top: auto; position: static; padding: 6px 12px 0; }
+.item.note .star { padding: 0 4px; margin-left: auto; }
+.item .earlier { margin-top: 6px; }
+.item.sketch .body { width: 100%; height: 100%; background: #fff; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.item.sketch iframe { width: 100%; height: 100%; border: 0; pointer-events: none; display: block; }
+.item.sketch { cursor: zoom-in; }
+.placing .item { cursor: move; }
+.item .grip { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; padding: 0; border-radius: 3px; background: var(--panel); border: 1px solid var(--line); cursor: nwse-resize; opacity: 0; }
+.placing .item:hover .grip { opacity: 1; }
+.canvas .tools { position: absolute; right: 10px; top: 10px; display: flex; align-items: center; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px 4px; }
+.canvas .zoom { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.canvas .empty { position: absolute; left: 20px; top: 16px; margin: 0; }
+
 [hidden] { display: none !important; }

@@ -51,6 +51,14 @@ function keepInputs(container, render) {
   if (again) { again.focus(); try { again.setSelectionRange(...sel); } catch { /* not a text field */ } }
 }
 
+// Puts nodes in a container in order, leaving in place any already there: a frame that is not
+// moved does not reload.
+function settle(container, nodes) {
+  nodes = nodes.filter(Boolean);
+  for (const el of [...container.children]) if (!nodes.includes(el)) el.remove();
+  nodes.forEach((n, i) => { if (container.children[i] !== n) container.insertBefore(n, container.children[i] ?? null); });
+}
+
 function show(title, node) {
   document.getElementById('viewer-title').textContent = title;
   document.getElementById('viewer-body').replaceChildren(node);
@@ -207,7 +215,7 @@ async function roomPage(id, gen, focus = null) {
     tabs.replaceChildren(
       h(`button.tab${room.tab === 'talk' ? '.on' : ''}`, { onclick: () => setTab('talk') }, 'Conversation'),
       h(`button.tab${room.tab === 'board' ? '.on' : ''}`, { onclick: () => setTab('board') }, `Board${notes ? ` · ${notes}` : ''}`));
-    if (room.tab === 'board') keepInputs(boardView, () => boardView.replaceChildren(...boardPage(room, send)));
+    if (room.tab === 'board') keepInputs(boardView, () => settle(boardView, boardPage(room, send)));
     keepInputs(left, () => left.replaceChildren(...leftPanel(room, send)));
     keepInputs(right, () => right.replaceChildren(...rightPanel(room, send)));
   }
@@ -474,46 +482,252 @@ function boardPage(room, send) {
     important.length ? h('div', h('div.section', 'Kept in the brief'), h('ul', ...important.map((n) => h('li', n.text, h('span.soft.small', ` — ${n.byName}`))))) : null,
     brief.steer ? h('div', h('div.section', 'Host\'s last steer'), h('p', brief.steer.text ?? brief.steer)) : null,
     brief.visits?.length > 1 ? h('div', h('div.section', 'Visits'), h('ul.small', ...brief.visits.map((v) => h('li', `${when(v.at)} · ${v.people.join(', ')}${v.completed ? ' · completed' : ''}`)))) : null);
-  const byId = new Map(b.notes.map((n) => [n.id, n]));
-  // A replaced note gives way to the newest of its line; links to or from it follow there.
-  const newest = (id) => { let n = byId.get(id); while (n?.replacedBy && byId.has(n.replacedBy)) n = byId.get(n.replacedBy); return n?.id ?? id; };
-  const earlier = (n) => { const out = []; for (let o = byId.get(n.replaces); o; o = byId.get(o.replaces)) out.push(o); return out; };
-  const links = [...new Map(b.links.map((l) => ({ ...l, from: newest(l.from), to: newest(l.to) }))
-    .filter((l) => l.from !== l.to).map((l) => [`${l.from}>${l.to}`, l])).values()];
-  // The newest of a line stands where its first note stood, so a revision keeps its place.
-  const place = (n) => b.notes.indexOf(earlier(n).at(-1) ?? n);
-  const live = b.notes.filter((n) => !n.replacedBy).sort((x, y) => place(x) - place(y));
-  const mark = room.actions.some((a) => a.type === 'markNote' && a.allowed);
-  const sections = [...new Set(live.map((n) => n.section))];
-  const columns = h('div.columns', ...sections.map((sec) => {
-    const notes = live.filter((n) => n.section === sec);
-    const groups = [...new Set(notes.map((n) => n.group || ''))];
-    return h('section.panel.column', h('h2', sec), ...groups.map((g) => h('div', g ? h('div.section', g) : null,
-      ...notes.filter((n) => (n.group || '') === g).map((n) => h(`div.card${n.important ? '.important' : ''}`, { id: `note-${n.id}` },
-        h('div', n.text),
-        n.replaces ? h('details.small.soft', h('summary', `replaces ${earlier(n).map((o) => o.id).join(', ')}`),
-          ...earlier(n).map((o) => h('div', `${o.id}: ${o.text}`))) : null,
-        h('div.row.small.soft', `${n.id} · ${n.byName}`, mark ? h('button.quiet.small', {
-          title: n.important ? 'Leave out of the brief' : 'Keep in the brief', onclick: () => send('markNote', { id: n.id, important: !n.important }),
-        }, n.important ? '★ in the brief' : '☆ keep') : null),
-        ...links.filter((l) => l.from === n.id && byId.has(l.to)).map((l) => h('div.small.link', `→ ${l.label || 'links to'} ${l.to}: ${byId.get(l.to).text.slice(0, 60)}`)))))));
-  }));
   const view = async (ref, title) => {
+    if (ref.sketch) return show(title, sketchFrame(await sketchHtml(room, ref.sketch), title));
     const out = await api(`/api/rooms/${room.id}/content?${new URLSearchParams(ref)}`);
-    if (out.sketch) show(title, h('iframe', { sandbox: '', srcdoc: out.sketch.html, title }));
-    else show(title, h('pre', out.file.text));
+    show(title, h('pre', out.file.text));
   };
+  const canvas = canvasFor(room, send, view);
+  canvas.update(b, room.actions);
   const latest = [...new Map(b.sketches.map((x) => [x.title, x])).values()];
   const extras = h('section.panel', h('h2', 'Sketches and files'),
     !latest.length && !b.files.length ? h('p.small.soft', 'None yet.') : null,
     ...latest.map((x) => h('div', h('button.linklike', { onclick: () => view({ sketch: x.id }, `${x.title} v${x.version}`) }, x.title),
       h('span.small.soft', ` v${x.version} — ${x.byName}`),
-      // Earlier versions stay readable, one click away, and out of the list.
+      // Earlier versions stay readable, one click away, and off the canvas.
       ...b.sketches.filter((o) => o.title === x.title && o.id !== x.id).map((o) => h('button.quiet.small', { title: `${o.title} v${o.version} by ${o.byName}`, onclick: () => view({ sketch: o.id }, `${o.title} v${o.version}`) }, `v${o.version}`)))),
     ...b.files.map((f) => h('div', h('button.linklike', { onclick: () => view({ file: f.name }, f.name) }, f.name), h('span.small.soft', ` v${f.version} · ${f.size} chars`))),
     room.actions.some((a) => a.type === 'pin' && a.allowed) ? pinForm(send) : null);
-  return [status, sections.length ? columns : h('p.soft', 'No notes yet. Members put what lasts on the board.'), extras];
+  return [status, canvas.node, extras];
 }
+
+// A sketch never changes once added, so its HTML is fetched once.
+function sketchHtml(room, id) {
+  room.sketchHtml ??= new Map();
+  if (!room.sketchHtml.has(id)) {
+    room.sketchHtml.set(id, api(`/api/rooms/${room.id}/content?sketch=${encodeURIComponent(id)}`).then((out) => out.sketch.html)
+      .catch((e) => { room.sketchHtml.delete(id); throw e; }));
+  }
+  return room.sketchHtml.get(id);
+}
+
+// A sketch in its sandbox, with no scripts. A drawing that is one <svg viewBox> fills its frame.
+const FILL = '<style>html,body{margin:0;height:100%;overflow:hidden}body>svg[viewBox]:only-child{display:block;width:100%;height:100%}</style>';
+const sketchFrame = (html, title) => h('iframe', { sandbox: '', srcdoc: FILL + html, title, tabindex: '-1', scrolling: 'no' });
+
+// ---- the board's canvas ---------------------------------------------------------------
+// The Board is one shared canvas with no edges: every note and sketch sits at its place, links are
+// arrows, and each section's name stands over its first item. Drag the background to move around,
+// scroll or pinch to zoom, drag an item to move it and its corner to resize it. The canvas is kept
+// between renders, so the view and the sketch frames survive each update.
+
+const SVG = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
+
+function canvasFor(room, send, view) {
+  if (room.canvas) return room.canvas;
+  const edges = svgEl('svg', { class: 'edges', width: 1, height: 1 });
+  const defs = svgEl('defs');
+  const head = svgEl('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' });
+  head.append(svgEl('path', { d: 'M0 0 L10 5 L0 10 z', class: 'arrowhead' }));
+  defs.append(head);
+  edges.append(defs);
+  const labels = h('div.labels');
+  const layer = h('div.layer', edges, labels);
+  const empty = h('p.empty.soft', 'Nothing on the board yet. Notes and sketches appear here, each at its place.');
+  const viewport = h('div.viewport', layer, empty);
+  const zoom = h('span.small.soft.zoom');
+  const c = { cam: { x: 40, y: 60, k: 1 }, els: new Map(), fitted: false, board: null, canPlace: false, canMark: false };
+  const tools = h('div.tools',
+    h('button.quiet.small', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'), zoom,
+    h('button.quiet.small', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
+    h('button.quiet.small', { title: 'Show everything', onclick: () => fit() }, 'Fit'));
+  c.node = h('section.canvas', viewport, tools);
+
+  const applyCam = () => {
+    const { x, y, k } = c.cam;
+    layer.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+    viewport.style.backgroundSize = `${24 * k}px ${24 * k}px`;
+    viewport.style.backgroundPosition = `${x}px ${y}px`;
+    zoom.textContent = `${Math.round(k * 100)}%`;
+  };
+  const zoomAt = (k, mx, my) => {
+    k = Math.min(4, Math.max(0.1, k));
+    c.cam.x = mx - ((mx - c.cam.x) * k) / c.cam.k;
+    c.cam.y = my - ((my - c.cam.y) * k) / c.cam.k;
+    c.cam.k = k;
+    applyCam();
+  };
+  const zoomBy = (f) => zoomAt(c.cam.k * f, viewport.clientWidth / 2, viewport.clientHeight / 2);
+  const boxes = () => [...c.els.values()].map((e) => e.box());
+  function fit() {
+    const bs = boxes();
+    if (!bs.length || !viewport.clientWidth) return false;
+    const x0 = Math.min(...bs.map((b) => b.x)) - 40, y0 = Math.min(...bs.map((b) => b.y)) - 60;
+    const x1 = Math.max(...bs.map((b) => b.x + b.w)) + 40, y1 = Math.max(...bs.map((b) => b.y + b.h)) + 40;
+    const k = Math.min(1, viewport.clientWidth / (x1 - x0), viewport.clientHeight / (y1 - y0));
+    c.cam = { k, x: (viewport.clientWidth - (x1 - x0) * k) / 2 - x0 * k, y: (viewport.clientHeight - (y1 - y0) * k) / 2 - y0 * k };
+    applyCam();
+    return true;
+  }
+
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = viewport.getBoundingClientRect();
+    // A pinch or ctrl-scroll zooms; a plain scroll pans, as on a trackpad.
+    const d = Math.max(-60, Math.min(60, e.deltaY));
+    if (e.ctrlKey || e.metaKey || (Math.abs(e.deltaY) > 50 && !e.deltaX)) zoomAt(c.cam.k * Math.exp(-d * (e.ctrlKey ? 0.01 : 0.004)), e.clientX - r.left, e.clientY - r.top);
+    else { c.cam.x -= e.deltaX; c.cam.y -= e.deltaY; applyCam(); }
+  }, { passive: false });
+
+  // One pointer gesture: the background pans, an item moves, an item's corner resizes.
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button:not(.grip), a')) return;
+    const itemEl = e.target.closest('.item');
+    const item = itemEl && c.els.get(itemEl.dataset.id);
+    const resizing = e.target.classList.contains('grip');
+    if (item && !c.canPlace && !resizing) { if (item.open) item.open(); return; }
+    const start = { x: e.clientX, y: e.clientY, cam: { ...c.cam }, box: item?.box() };
+    let moved = false;
+    viewport.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      moved = true;
+      if (!item) { c.cam.x = start.cam.x + dx; c.cam.y = start.cam.y + dy; applyCam(); return; }
+      c.dragging = item.id;
+      const k = c.cam.k;
+      if (resizing) item.setBox({ ...start.box, w: Math.max(40, Math.round(start.box.w + dx / k)), h: Math.max(40, Math.round(start.box.h + dy / k)) });
+      else item.setBox({ ...start.box, x: Math.round(start.box.x + dx / k), y: Math.round(start.box.y + dy / k) });
+      drawLinks();
+    };
+    const up = () => {
+      viewport.removeEventListener('pointermove', move);
+      viewport.removeEventListener('pointerup', up);
+      viewport.removeEventListener('pointercancel', up);
+      c.dragging = null;
+      if (!item) return;
+      if (!moved) { if (!resizing && item.open) item.open(); return; }
+      const b = item.box();
+      send('place', resizing ? { id: item.id, size: { w: b.w, h: b.h } } : { id: item.id, at: { x: b.x, y: b.y } });
+    };
+    viewport.addEventListener('pointermove', move);
+    viewport.addEventListener('pointerup', up);
+    viewport.addEventListener('pointercancel', up);
+  });
+
+  // An item on the canvas: a note's card or a sketch's frame, with its caption above.
+  function makeItem(x, kind) {
+    const el = h(`div.item.${kind}`, { 'data-id': x.id });
+    const caption = h('div.caption');
+    const body = h('div.body');
+    const grip = h('button.grip', { title: 'Drag to resize', tabindex: '-1' });
+    el.append(caption, body, grip);
+    layer.append(el);
+    const it = {
+      id: x.id, el,
+      box: () => ({ x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: el.offsetWidth, h: el.offsetHeight }),
+      setBox: (p) => { el.style.left = `${p.x}px`; el.style.top = `${p.y}px`; el.style.width = `${p.w}px`; el.style[kind === 'note' ? 'minHeight' : 'height'] = `${p.h}px`; },
+    };
+    if (kind === 'sketch') {
+      it.open = () => view({ sketch: x.id }, `${x.title} v${x.version}`);
+      body.append(h('span.small.soft', 'Loading…'));
+      sketchHtml(room, x.id).then((html) => body.replaceChildren(sketchFrame(html, x.title)))
+        .catch(() => body.replaceChildren(h('span.small.soft', 'Could not load this sketch.')));
+    }
+    return it;
+  }
+
+  function fill(it, x, kind, history) {
+    it.el.classList.toggle('important', Boolean(x.important));
+    if (kind === 'sketch') {
+      it.el.querySelector('.caption').replaceChildren(h('strong', x.title), h('span.soft', ` ${x.id}${x.version > 1 ? ` · v${x.version}` : ''} · ${x.byName}`));
+      it.el.title = `${x.title} — click to open it large`;
+      return;
+    }
+    it.el.querySelector('.caption').replaceChildren(h('span', `${x.id} · ${x.byName}${x.group ? ` · ${x.group}` : ''}`),
+      c.canMark ? h('button.quiet.small.star', { title: x.important ? 'Leave out of the brief' : 'Keep in the brief', onclick: () => send('markNote', { id: x.id, important: !x.important }) }, x.important ? '★' : '☆') : null);
+    it.el.querySelector('.body').replaceChildren(h('div', x.text), ...(history.length
+      ? [h('div.small.soft.earlier', { title: history.map((o) => `${o.id}: ${o.text}`).join('\n') }, `replaces ${history.map((o) => o.id).join(', ')}`)] : []));
+  }
+
+  // Links are arrows from edge to edge, following a revised note or sketch to its newest version.
+  function drawLinks() {
+    const b = c.board;
+    if (!b) return;
+    for (const el of [...edges.querySelectorAll('g')]) el.remove();
+    const notes = new Map(b.notes.map((n) => [n.id, n]));
+    const newestSketch = new Map(b.sketches.map((s) => [s.title, s.id]));
+    const newest = (id) => {
+      let n = notes.get(id);
+      while (n?.replacedBy && notes.has(n.replacedBy)) n = notes.get(n.replacedBy);
+      if (n) return n.id;
+      const s = b.sketches.find((x) => x.id === id);
+      return s ? newestSketch.get(s.title) : id;
+    };
+    const seen = new Set();
+    for (const l of b.links) {
+      const from = c.els.get(newest(l.from)), to = c.els.get(newest(l.to));
+      const key = `${from?.id}>${to?.id}`;
+      if (!from || !to || from === to || seen.has(key)) continue;
+      seen.add(key);
+      const [p, q] = [from.box(), to.box()];
+      const a = edgePoint(p, q), z = edgePoint(q, p);
+      const g = svgEl('g');
+      g.append(svgEl('line', { x1: a.x, y1: a.y, x2: z.x, y2: z.y, 'marker-end': 'url(#arrow)' }));
+      if (l.label) { const t = svgEl('text', { x: (a.x + z.x) / 2, y: (a.y + z.y) / 2 - 6, 'text-anchor': 'middle' }); t.textContent = l.label; g.append(t); }
+      edges.append(g);
+    }
+  }
+
+  c.update = (b, actions) => {
+    c.board = b;
+    c.canPlace = actions.some((a) => a.type === 'place' && a.allowed);
+    c.canMark = actions.some((a) => a.type === 'markNote' && a.allowed);
+    const byId = new Map(b.notes.map((n) => [n.id, n]));
+    const earlier = (n) => { const out = []; for (let o = byId.get(n.replaces); o; o = byId.get(o.replaces)) out.push(o); return out; };
+    const newestSketch = new Map(b.sketches.map((s) => [s.title, s.id]));
+    const live = [...b.notes.filter((n) => !n.replacedBy).map((n) => [n, 'note']), ...b.sketches.filter((s) => newestSketch.get(s.title) === s.id).map((s) => [s, 'sketch'])];
+    // A server older than the canvas sends items with no place: lay those out a row per section.
+    const rows = [...new Set(live.map(([x]) => x.section))];
+    live.forEach(([x, kind], i) => {
+      if (x.place) return;
+      const col = live.slice(0, i).filter(([y]) => y.section === x.section).length;
+      x.place = { x: col * 440, y: rows.indexOf(x.section) * 420, w: kind === 'note' ? 280 : 400, h: kind === 'note' ? 120 : 250 };
+    });
+    const ids = new Set(live.map(([x]) => x.id));
+    for (const [id, it] of c.els) if (!ids.has(id)) { it.el.remove(); c.els.delete(id); }
+    for (const [x, kind] of live) {
+      const it = c.els.get(x.id) ?? makeItem(x, kind);
+      c.els.set(x.id, it);
+      if (c.dragging !== x.id) it.setBox(x.place);
+      fill(it, x, kind, kind === 'note' ? earlier(x) : []);
+    }
+    // Each section's name stands over its top-left item, above a sketch's caption.
+    const sections = new Map();
+    for (const [x, kind] of live) {
+      const p = x.place, s = sections.get(x.section)?.p;
+      if (!s || p.y < s.y || (p.y === s.y && p.x < s.x)) sections.set(x.section, { p, kind });
+    }
+    labels.replaceChildren(...[...sections].map(([name, { p, kind }]) => h('div.section-label', { style: `left:${p.x}px;top:${p.y - (kind === 'sketch' ? 58 : 34)}px` }, name)));
+    empty.hidden = live.length > 0;
+    c.node.classList.toggle('placing', c.canPlace);
+    requestAnimationFrame(() => { drawLinks(); if (!c.fitted && live.length) c.fitted = fit(); });
+  };
+  applyCam();
+  room.canvas = c;
+  return c;
+}
+
+// Where the line from the centre of box p towards the centre of box q leaves p.
+function edgePoint(p, q) {
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  const dx = q.x + q.w / 2 - cx, dy = q.y + q.h / 2 - cy;
+  if (!dx && !dy) return { x: cx, y: cy };
+  const t = Math.min(dx ? (p.w / 2 + 4) / Math.abs(dx) : Infinity, dy ? (p.h / 2 + 4) / Math.abs(dy) : Infinity);
+  return { x: cx + dx * t, y: cy + dy * t };
+}
+
 
 // ---- insights: how the structures worked, across every room --------------------------
 

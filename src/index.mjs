@@ -104,6 +104,7 @@ function apply(room, actor, type, body) {
     case 'note': return engine.addNote(room, actor, body);
     case 'link': return engine.addLink(room, actor, body);
     case 'sketch': return engine.addSketch(room, actor, body);
+    case 'place': return engine.placeItem(room, body);
     default: throw new Refusal('This command is unavailable to this participant.', 403);
   }
 }

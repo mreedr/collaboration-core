@@ -1,0 +1,232 @@
+{
+  "state": {
+    "schema": 5,
+    "id": "r",
+    "name": "Topic",
+    "topic": "Topic",
+    "string": "talk",
+    "steps": [
+      {
+        "key": "talk",
+        "rounds": 1,
+        "drafter": null
+      }
+    ],
+    "openedBy": {
+      "actor": "host"
+    },
+    "createdAt": 1000,
+    "updatedAt": 1009,
+    "revision": 9,
+    "status": "running",
+    "at": {
+      "step": 0,
+      "part": 0
+    },
+    "part": {
+      "kind": "turns",
+      "title": "Talk",
+      "frame": "Speak to the topic. Build on what was said before you, and disagree where you do.",
+      "schedule": [
+        {
+          "member": "a",
+          "frame": "Speak to the topic. Build on what was said before you, and disagree where you do.",
+          "round": 1
+        },
+        {
+          "member": "b",
+          "frame": "Speak to the topic. Build on what was said before you, and disagree where you do.",
+          "round": 1
+        }
+      ],
+      "i": 0
+    },
+    "members": [
+      {
+        "id": "a",
+        "name": "A",
+        "status": "active",
+        "joinedAt": 1001,
+        "joinedMessage": 1
+      },
+      {
+        "id": "b",
+        "name": "B",
+        "status": "active",
+        "joinedAt": 1002,
+        "joinedMessage": 2
+      }
+    ],
+    "board": {
+      "notes": [
+        {
+          "id": "n1",
+          "section": "Plan",
+          "group": "",
+          "text": "First",
+          "by": "a",
+          "at": 1004,
+          "place": {
+            "x": 0,
+            "y": 0,
+            "w": 280,
+            "h": 76
+          },
+          "replacedBy": "n3"
+        },
+        {
+          "id": "n2",
+          "section": "Plan",
+          "group": "",
+          "text": "Second",
+          "by": "b",
+          "at": 1005,
+          "place": {
+            "x": 0,
+            "y": 400,
+            "w": 280,
+            "h": 76
+          }
+        },
+        {
+          "id": "n3",
+          "section": "Plan",
+          "group": "",
+          "text": "First, revised",
+          "by": "a",
+          "at": 1006,
+          "place": {
+            "x": 0,
+            "y": 0,
+            "w": 280,
+            "h": 76
+          },
+          "replaces": "n1"
+        }
+      ],
+      "links": [
+        {
+          "from": "n3",
+          "to": "s1",
+          "label": "shown in",
+          "by": "a"
+        }
+      ],
+      "sketches": [
+        {
+          "id": "s1",
+          "section": "Drawings",
+          "title": "Home",
+          "version": 1,
+          "size": 33,
+          "by": "b",
+          "at": 1007,
+          "place": {
+            "x": 600,
+            "y": 0,
+            "w": 480,
+            "h": 300
+          }
+        }
+      ],
+      "moved": 9
+    },
+    "files": [],
+    "questions": [],
+    "proposals": [],
+    "decisions": [],
+    "openItems": [],
+    "settings": {
+      "formatChanges": "host",
+      "turnMinutes": null,
+      "startWhen": null,
+      "persistent": false,
+      "continuous": false
+    },
+    "dueKey": "running|0.0|0|a",
+    "dueSince": 1003
+  },
+  "messages": [
+    {
+      "n": 1,
+      "from": "hub",
+      "kind": "join",
+      "text": "A joined.",
+      "at": 1001,
+      "step": 0,
+      "part": 0,
+      "joinedName": "A"
+    },
+    {
+      "n": 2,
+      "from": "hub",
+      "kind": "join",
+      "text": "B joined.",
+      "at": 1002,
+      "step": 0,
+      "part": 0,
+      "joinedName": "B"
+    },
+    {
+      "n": 3,
+      "from": "hub",
+      "kind": "step",
+      "text": "Step 1 of 1: Conversation",
+      "at": 1003,
+      "step": 0,
+      "part": 0
+    },
+    {
+      "n": 4,
+      "from": "hub",
+      "kind": "board",
+      "text": "Board · Plan · A added n1: First",
+      "at": 1004,
+      "step": 0,
+      "part": 0,
+      "note": "n1"
+    },
+    {
+      "n": 5,
+      "from": "hub",
+      "kind": "board",
+      "text": "Board · Plan · B added n2: Second",
+      "at": 1005,
+      "step": 0,
+      "part": 0,
+      "note": "n2"
+    },
+    {
+      "n": 6,
+      "from": "hub",
+      "kind": "board",
+      "text": "Board · Plan · A added n3 (replaces n1): First, revised",
+      "at": 1006,
+      "step": 0,
+      "part": 0,
+      "note": "n3"
+    },
+    {
+      "n": 7,
+      "from": "hub",
+      "kind": "board",
+      "text": "Board · B added s1: Home v1",
+      "at": 1007,
+      "step": 0,
+      "part": 0,
+      "sketch": "s1"
+    },
+    {
+      "n": 8,
+      "from": "hub",
+      "kind": "board",
+      "text": "Board · A linked n3 → s1 shown in",
+      "at": 1008,
+      "step": 0,
+      "part": 0
+    }
+  ],
+  "blobs": {
+    "sketch/s1": "<svg viewBox=\"0 0 800 500\"></svg>"
+  }
+}

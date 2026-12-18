@@ -1,6 +1,6 @@
 // The shape of a saved room. Raise it whenever a change needs upgrade() to fill something in,
 // and add a saved room of the new version to test/fixtures/rooms/.
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 
 export function createRoom({ id, name, topic, string, steps, openedBy, now, settings = {} }) {
   return {
@@ -26,6 +26,8 @@ export function createRoom({ id, name, topic, string, steps, openedBy, now, sett
     dueSince: null,
   };
 }
+
+import { placeAll } from './canvas.mjs';
 
 // Where a sketch's HTML or a pinned file's text is stored, outside the room.
 export const sketchKey = (id) => `sketch/${id}`;
@@ -90,6 +92,8 @@ export function upgrade(room) {
     room.settings.continuous = false;
     room.revision ??= 0;
   }
+  // 4 → 5: the Board is a canvas. Every note and sketch has a place, given in the order they were added.
+  placeAll(room.board);
   room.schema = SCHEMA;
   return room;
 }

@@ -1,6 +1,7 @@
 import { Refusal } from './refusal.mjs';
 import { nameOf, say } from './messages.mjs';
 import { sketchKey, fileKey } from './snapshot.mjs';
+import { placeNew, findItem } from './canvas.mjs';
 
 // Content written during one command, by key: the command's result hands it to the adapter
 // to store. The room itself keeps only each item's size.
@@ -35,11 +36,12 @@ export function unpinFile(room, name) {
   return [{ type: 'file.unpinned', data: { name } }];
 }
 
-// ---- the board: meaning from members, layout from the hub -------------------------
+// ---- the board: a shared canvas of notes, sketches and the links between them ------
+// Each item has a place on the canvas (canvas.mjs); its author gives what it means.
 
 // A note never changes. To revise one, its author adds a note that replaces it: the new note takes
 // the old one's section, group and place in the brief, and the Board shows the newest of the line.
-export function addNote(room, by, { section, group, text, important, replaces }) {
+export function addNote(room, by, { section, group, text, important, replaces, at, near, side, size }) {
   if (!text?.trim()) throw new Refusal('A note needs text.', 400);
   if (text.length > 400) throw new Refusal('Keep a note under 400 characters; say the rest in the room.', 400);
   const old = replaces === undefined ? null : room.board.notes.find((n) => n.id === replaces);
@@ -50,6 +52,7 @@ export function addNote(room, by, { section, group, text, important, replaces })
   }
   const note = { id: `n${room.board.notes.length + 1}`, section: (section || old?.section || 'Notes').trim().slice(0, 60), group: (group ?? old?.group ?? '').trim().slice(0, 60), text: text.trim(), by, at: room.updatedAt };
   if (important === true || (important === undefined && old?.important)) note.important = true;
+  placeNew(room.board, note, { at, near, side, size }, old);
   if (old) { note.replaces = old.id; old.replacedBy = note.id; }
   room.board.notes.push(note);
   say(room, 'hub', 'board', `Board · ${note.section} · ${nameOf(room, by)} added ${note.id}${old ? ` (replaces ${old.id})` : ''}: ${note.text}`, { note: note.id });
@@ -64,13 +67,13 @@ export function markNote(room, { id, important }) {
   return [{ type: 'note.marked', data: { id, important } }];
 }
 
+// A link is an arrow between two items on the board: notes, sketches or one of each.
 export function addLink(room, by, { from, to, label }) {
-  const ids = new Set(room.board.notes.map((n) => n.id));
-  if (!ids.has(from) || !ids.has(to)) throw new Refusal('Link two notes by their ids, such as n1 and n4.', 400);
-  // Notes by everyone share one numbering, so a link needs at least one note of the linker's own.
-  const mine = room.board.notes.filter((n) => n.by === by).map((n) => n.id);
+  if (!findItem(room.board, from) || !findItem(room.board, to)) throw new Refusal('Link two items by their ids, such as n1 and s2.', 400);
+  // Items by everyone share one numbering, so a link needs at least one item of the linker's own.
+  const mine = [...room.board.notes, ...room.board.sketches].filter((x) => x.by === by).map((x) => x.id);
   if (by !== 'host' && !mine.includes(from) && !mine.includes(to)) {
-    throw new Refusal(`Neither ${from} nor ${to} is your note, so nothing was linked. Your notes: ${mine.join(', ') || 'none yet'}; add_note answers with each new note's id.`, 400);
+    throw new Refusal(`Neither ${from} nor ${to} is yours, so nothing was linked. Yours: ${mine.join(', ') || 'none yet'}; a note or a sketch answers with its id.`, 400);
   }
   if (room.board.links.some((l) => l.from === from && l.to === to)) throw new Refusal(`${from} → ${to} is already linked.`, 400);
   room.board.links.push({ from, to, label: (label || '').trim().slice(0, 60), by });
@@ -78,15 +81,18 @@ export function addLink(room, by, { from, to, label }) {
   return [{ type: 'link.added', data: { from, to } }];
 }
 
-// A sketch of a screen, as HTML the page shows in a sandbox with no scripts.
-// A sketch with a title already on the board is its next version; the old ones stay, to show change over time.
-export function addSketch(room, by, { section, title, html }) {
+// A drawing or a screen, as HTML the page shows in a sandbox with no scripts, at its place on the canvas.
+// A sketch with a title already on the board is its next version, in the old one's place; the old ones
+// stay, to show change over time.
+export function addSketch(room, by, { section, title, html, at, near, side, size }) {
   if (!title?.trim()) throw new Refusal('A sketch needs a title.', 400);
   if (!html?.trim()) throw new Refusal('A sketch needs HTML.', 400);
   if (html.length > 60 * 1024) throw new Refusal('Keep a sketch under 60 KB of HTML.', 413);
   const t = title.trim().slice(0, 80);
   const version = room.board.sketches.filter((s) => s.title === t).length + 1;
-  const sketch = { id: `s${room.board.sketches.length + 1}`, section: (section || 'Sketches').trim().slice(0, 60), title: t, version, size: html.length, by, at: room.updatedAt };
+  const before = room.board.sketches.filter((s) => s.title === t).at(-1);
+  const sketch = { id: `s${room.board.sketches.length + 1}`, section: (section || before?.section || 'Sketches').trim().slice(0, 60), title: t, version, size: html.length, by, at: room.updatedAt };
+  placeNew(room.board, sketch, { at, near, side, size }, before);
   store(room, sketchKey(sketch.id), html);
   room.board.sketches.push(sketch);
   say(room, 'hub', 'board', `Board · ${nameOf(room, by)} added ${sketch.id}: ${t} v${version}`, { sketch: sketch.id });

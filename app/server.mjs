@@ -162,7 +162,10 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       }
     };
 
-    if (req.method === 'GET' && verb === 'read') return readOrAway(() => rooms.read(id, who, cursor, { limit }));
+    if (req.method === 'GET' && verb === 'read') {
+      const since = u.searchParams.has('rev') ? Number(u.searchParams.get('rev')) : null;
+      return readOrAway(() => rooms.read(id, who, cursor, { limit, ...(Number.isInteger(since) && { since }) }));
+    }
     if (req.method === 'GET' && verb === 'wait') {
       const timeout = Math.min(Number(u.searchParams.get('timeout') ?? 50), 120) * 1e3;
       const until = u.searchParams.get('until') ?? (wantsText(req, u) && who !== 'host' ? 'turn' : 'change');

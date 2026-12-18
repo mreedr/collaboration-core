@@ -206,3 +206,34 @@ test('a steer the member had not read when it spoke stays for its next turn', ()
   s.send('a', 'speak', { ...s.offered('a', 'speak').target, text: 'On the video now.', seen: s.read('a').cursor });
   assert.deepEqual(s.state('a').you.steers, []);
 });
+
+// Protects: the Board is a shared canvas. An item with no place goes at the end of its section's
+// row and a new section starts a row below; a revision keeps its place; anyone in the room may
+// move any item, and a reader that says which revision it last read gets the Board again after a
+// move, though a move posts no message.
+test('board items flow along their section\'s row until someone moves them, and a move reaches an open reader', () => {
+  const s = drive('talk', ['a', 'b']);
+  const place = (id) => { const b = s.read().board; return [...b.notes, ...b.sketches].find((x) => x.id === id).place; };
+  s.send('a', 'note', { section: 'Plan', text: 'First' });
+  s.send('b', 'note', { section: 'Plan', text: 'Second' });
+  s.send('b', 'sketch', { section: 'Drawings', title: 'Map', html: '<svg viewBox="0 0 800 500"></svg>' });
+  const [n1, n2, s1] = ['n1', 'n2', 's1'].map(place);
+  assert.equal(n2.y, n1.y);
+  assert.ok(n2.x >= n1.x + n1.w, 'the second note follows the first in its row');
+  assert.ok(s1.y >= Math.max(n1.y + n1.h, n2.y + n2.h), 'a new section starts below');
+  s.send('a', 'note', { text: 'First, revised', replaces: 'n1' });
+  assert.deepEqual([place('n3').x, place('n3').y], [n1.x, n1.y]);
+  s.send('b', 'note', { section: 'Plan', text: 'Beside the map', near: 's1', side: 'right' });
+  assert.equal(place('n4').y, s1.y);
+  assert.ok(place('n4').x >= s1.x + s1.w);
+
+  const seen = s.room.revision;
+  const quiet = s.read('host', s.room.messages.length, { since: seen });
+  assert.equal(quiet.board, undefined, 'nothing moved since this read');
+  s.send('b', 'place', { id: 'n3', at: { x: -500, y: 900 }, size: { w: 320 } });
+  assert.deepEqual(place('n3'), { x: -500, y: 900, w: 320, h: n1.h });
+  const after = s.read('host', s.room.messages.length, { since: seen });
+  assert.deepEqual(after.board.notes.find((n) => n.id === 'n3').place, { x: -500, y: 900, w: 320, h: n1.h });
+  refused(() => s.send('a', 'place', { id: 'n1', at: { x: 0, y: 0 } }), 'invalid');
+  s.send('a', 'link', { from: 'n3', to: 's1', label: 'shown in' });
+});

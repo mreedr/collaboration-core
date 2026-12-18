@@ -80,10 +80,13 @@ export function actionsFor(room, viewer) {
     add('leave', {}, []);
     add('status', {}, ['text'], finished && ended);
   }
-  add('note', {}, ['text', 'section', 'group', 'important', 'replaces']);
-  add('link', {}, ['from', 'to', 'label'], !room.board.notes.some((n) => viewer === 'host' || n.by === viewer)
-    && blocked('Add a note before linking it.'));
-  add('sketch', {}, ['title', 'section', 'html']);
+  const where = ['at', 'near', 'side', 'size'];
+  const items = [...room.board.notes, ...room.board.sketches];
+  add('note', {}, ['text', 'section', 'group', 'important', 'replaces', ...where]);
+  add('link', {}, ['from', 'to', 'label'], !items.some((x) => viewer === 'host' || x.by === viewer)
+    && blocked('Add a note or a sketch before linking it.'));
+  add('sketch', {}, ['title', 'section', 'html', ...where]);
+  add('place', {}, ['id', ...where], !items.length && blocked('There is nothing on the board to place yet.'));
   return list;
 }
 
@@ -99,7 +102,10 @@ function validateInputs(type, body) {
   if (type === 'ask' && (!Array.isArray(body.options) || body.options.some((v) => typeof v !== 'string'))) {
     invalid('Supply the options as a list of strings.');
   }
-  for (const key of ['text', 'note', 'html', 'title', 'section', 'group', 'name', 'label', 'reason', 'string', 'question', 'vote', 'replaces']) {
+  for (const key of ['at', 'size']) {
+    if (body[key] !== undefined && (!body[key] || typeof body[key] !== 'object' || Array.isArray(body[key]))) invalid(`Expected ${key} as an object, such as {"x":0,"y":0}.`);
+  }
+  for (const key of ['text', 'note', 'html', 'title', 'section', 'group', 'name', 'label', 'reason', 'string', 'question', 'vote', 'replaces', 'near', 'side']) {
     if (body[key] !== undefined && typeof body[key] !== 'string') invalid('Expected text for ' + key + '.');
   }
   for (const key of ['required', 'opening', 'important']) {

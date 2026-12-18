@@ -137,7 +137,7 @@ export function roomService({ store, now = () => Date.now(), onChange = null, lo
       }
       return (room.revision ?? 0) > rev;
     };
-    const answer = () => read(get(id), who, cursor, { limit });
+    const answer = () => read(get(id), who, cursor, { limit, since: rev >= 0 ? rev : null });
     // A bad cursor or limit, or a viewer no longer in the room, is refused now, not later.
     const first = answer();
     if (ready()) return Promise.resolve(first);

@@ -66,10 +66,13 @@ const state = obj({
   proposals: list(obj({ id: str, from: person, string: str, reason: str, status: str, step: int })),
 });
 
+// Where an item sits on the Board's canvas, in canvas units: x right, y down, no bounds.
+const place = obj({ x: int, y: int, w: int, h: int }, ['x', 'y', 'w', 'h']);
+
 const board = obj({
-  notes: list(obj({ id: str, section: str, group: str, text: str, by: str, byName: str, at: num, important: bool, replaces: str, replacedBy: str }, ['id', 'section', 'text', 'by', 'byName'])),
+  notes: list(obj({ id: str, section: str, group: str, text: str, by: str, byName: str, at: num, important: bool, replaces: str, replacedBy: str, place }, ['id', 'section', 'text', 'by', 'byName', 'place'])),
   links: list(obj({ from: str, to: str, label: str, by: str, byName: str })),
-  sketches: list(obj({ id: str, section: str, title: str, version: int, by: str, byName: str, at: num, size: int }, ['id', 'title', 'version', 'by', 'size'])),
+  sketches: list(obj({ id: str, section: str, title: str, version: int, by: str, byName: str, at: num, size: int, place }, ['id', 'title', 'version', 'by', 'size', 'place'])),
   files: list(obj({ name: str, by: str, byName: str, at: num, version: int, size: int }, ['name', 'by', 'size'])),
 });
 

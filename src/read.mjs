@@ -17,7 +17,7 @@ import { recap, visitHistory } from './visits.mjs';
 import { actionsFor as allActions } from './actions.mjs';
 import { sketchKey, fileKey } from './snapshot.mjs';
 
-export const READ_VERSION = 4;
+export const READ_VERSION = 5;
 const PAGE = 50;
 
 const refuse = (message, status, code) => new Refusal(message, status, code);
@@ -189,7 +189,9 @@ function briefOf(room) {
 
 // cursor 0 is a first read: the brief, the Board and the latest page of messages, with
 // history.before telling where older ones start. A later cursor pages forward.
-export function read(room, viewer, cursor = 0, { limit = PAGE, actionsFor = allActions } = {}) {
+// `since`, the revision of the reader's last read, also brings the Board when an item was
+// moved after it: moving posts no message.
+export function read(room, viewer, cursor = 0, { limit = PAGE, actionsFor = allActions, since = null } = {}) {
   const who = viewerOf(room, viewer);
   const total = room.messages.length;
   if (!Number.isInteger(cursor) || cursor < 0) throw refuse('A cursor is a message number from an earlier read.', 400, 'invalid');
@@ -200,7 +202,8 @@ export function read(room, viewer, cursor = 0, { limit = PAGE, actionsFor = allA
 
   const points = deliveryPoints(room, viewer);
   const messages = points.filter((p) => p.at > from && p.at <= end).map((p) => message(room, p.m, p.at, p.opened));
-  const boardChanged = first || room.messages.slice(from, end).some((m) => ['board', 'file'].includes(m.kind));
+  const boardChanged = first || room.messages.slice(from, end).some((m) => ['board', 'file'].includes(m.kind))
+    || (Number.isInteger(since) && (room.board.moved ?? 0) > since);
 
   const out = {
     version: READ_VERSION,
