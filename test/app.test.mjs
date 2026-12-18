@@ -492,3 +492,23 @@ test('an agent fetches a picture of the board as it sees it, without what is sea
     assert.ok((await colours(a)).red > 1000, 'a sees its own drawing');
   } finally { await browser.close(); await server.close(); }
 });
+
+// Regression: the page routed before its own constants were set, so a room link opened
+// directly (or reloaded) threw and showed a blank page.
+test('a room link opened directly in a browser shows the room, and a missing room says so', async () => {
+  const server = await startServer({ port: 0 });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch());
+  try {
+    const { id } = await client(server.url).post('/api/rooms', { name: 'Ferry sign', topic: 'Choose a ferry sign', string: 'talk' });
+    const tab = await browser.newPage();
+    const errors = [];
+    tab.on('pageerror', (e) => errors.push(e.message));
+    await tab.goto(`${server.url}/#/r/${id}`);
+    await tab.getByRole('heading', { name: 'Ferry sign' }).waitFor({ timeout: 5000 });
+    await tab.goto(`${server.url}/#/r/no-such-room`);
+    await tab.reload();
+    await tab.getByText('No such room').waitFor({ timeout: 5000 });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await server.close(); }
+});

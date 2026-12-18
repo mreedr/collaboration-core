@@ -76,7 +76,7 @@ function route() {
   else homePage(generation);
 }
 addEventListener('hashchange', route);
-route();
+// The first route() runs at the end of this file, once every constant below is set.
 
 // ---- home: rooms and opening one ------------------------------------------------------
 
@@ -168,6 +168,14 @@ const sizes = new ResizeObserver((seen) => { for (const e of seen) placeSide(e.t
 addEventListener('resize', () => { for (const side of document.querySelectorAll('.room aside')) placeSide(side); });
 function stick(side) { sizes.observe(side); }
 
+// A link to a room that is not there, or no longer: say so, and the way back.
+function noRoom() {
+  document.title = 'No such room';
+  $crumb.textContent = '';
+  return h('section.panel', h('h2', 'No such room'),
+    h('p.soft', 'This room does not exist, or it was deleted.'), h('a', { href: '#/' }, 'Back to Rooms'));
+}
+
 async function roomPage(id, gen, focus = null) {
   const room = { id, cursor: 0, rev: -1, state: null, actions: [], board: null, brief: null, seen: new Set(), runs: [], tab: 'talk', presence: null };
   const transcript = h('div.transcript');
@@ -231,7 +239,7 @@ async function roomPage(id, gen, focus = null) {
   try {
     await Promise.all([loadRuns(), loadPresence()]);
     update(await api(`/api/rooms/${id}/read?cursor=0&limit=${focus ? 100000 : 200}`));
-  } catch (e) { $main.replaceChildren(h('p.error', e.message)); return; }
+  } catch (e) { $main.replaceChildren(e.code === 'not-found' ? noRoom() : h('p.error', e.message)); return; }
   // Opened from Insights at the message where a step started.
   if (focus) {
     const el = document.getElementById(`m${focus}`) ?? [...transcript.children].find((x) => Number(x.id?.slice(1)) >= focus);
@@ -253,6 +261,8 @@ async function roomPage(id, gen, focus = null) {
       if (out.state.steps.find((x) => x.state === 'now')?.n !== room.state.steps.find((x) => x.state === 'now')?.n) await loadRuns();
       update(out);
     } catch (e) {
+      // The room was deleted while open.
+      if (e.code === 'not-found') { $main.replaceChildren(noRoom()); return; }
       error.textContent = `Lost the server: ${e.message}. Retrying…`;
       await new Promise((r) => setTimeout(r, 3000));
       error.textContent = '';
@@ -866,3 +876,5 @@ function pinForm(send) {
   return h('details', { style: 'margin-top:10px' }, h('summary', 'Pin a file for the members'), name, text,
     h('button', { style: 'margin-top:6px', onclick: async () => { if (name.value.trim()) { await send('pin', { name: name.value.trim(), text: text.value }); name.value = ''; text.value = ''; } } }, 'Pin'));
 }
+
+route();
