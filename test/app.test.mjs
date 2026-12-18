@@ -370,6 +370,38 @@ test('a board write sent again with its key adds nothing and says where the firs
   } finally { await server.close(); }
 });
 
+// Protects: an agent whose join answer was lost can send the same join again, with the key it chose,
+// and gets its own seat back with a new token instead of a second member; another key cannot.
+test('a join sent again with its key gets the same seat back with a new token', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk' });
+    const first = await host.post(`/api/rooms/${id}/join`, { name: 'ada', key: 'k-7f3q' });
+    const again = await host.post(`/api/rooms/${id}/join`, { name: 'ada', key: 'k-7f3q' });
+    assert.equal(again.member, first.member);
+    assert.equal(again.repeated, true);
+    const status = async (seat) => (await fetch(`${server.url}/api/rooms/${id}/read`, { headers: { authorization: `Bearer ${seat.token}` } })).status;
+    assert.deepEqual([await status(first), await status(again)], [401, 200], 'the first token is retired');
+    await assert.rejects(host.post(`/api/rooms/${id}/join`, { name: 'ada', key: 'guess' }), /already in the room/);
+    assert.equal((await host.get(`/api/rooms/${id}/read`)).state.members.length, 1);
+  } finally { await server.close(); }
+});
+
+// Protects: one link serves both: a browser opening a room's join link is taken to the room's page,
+// and an agent fetching it still reads its invitation.
+test('a browser opening a join link goes to the room page, and an agent still gets the invitation', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const { id } = await client(server.url).post('/api/rooms', { topic: 'T', string: 'talk' });
+    const browser = await fetch(`${server.url}/join/${id}`, { redirect: 'manual', headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } });
+    assert.equal(browser.status, 302);
+    assert.equal(browser.headers.get('location'), `/#/r/${id}`);
+    const agent = await fetch(`${server.url}/join/${id}`, { headers: { accept: '*/*', 'user-agent': 'curl/8.7' } });
+    assert.match(await agent.text(), /You are invited to a room/);
+  } finally { await server.close(); }
+});
+
 // Regression: in a room that stays open between visits, the turn that completed a visit was stored
 // but answered "REFUSED: That member is not in the room", and so was every wait after it. Nothing
 // said the visit was over or how to come back for the next one.

@@ -22,6 +22,7 @@ export function openStore(file) {
     create table if not exists events   (seq integer primary key autoincrement, room text not null, type text not null, data text, at integer not null);
     create table if not exists seats    (hash text primary key, room text not null, member text not null, created integer not null);
     create table if not exists host     (hash text primary key, created integer not null);
+    create table if not exists joinkeys (room text not null, member text not null, hash text not null, primary key (room, member));
   `);
   const q = (sql) => db.prepare(sql);
   const s = {
@@ -39,7 +40,9 @@ export function openStore(file) {
     retireSeats: q('delete from seats where room = ? and member = ?'),
     hostToken: q('select 1 from host where hash = ?'),
     addHost: q('insert into host (hash, created) values (?, ?)'),
-    remove: ['rooms where id', 'messages where room', 'blobs where room', 'events where room', 'seats where room'].map((t) => q(`delete from ${t} = ?`)),
+    joinKey: q('select hash from joinkeys where room = ? and member = ?'),
+    addJoinKey: q('insert or replace into joinkeys (room, member, hash) values (?, ?, ?)'),
+    remove: ['rooms where id', 'messages where room', 'blobs where room', 'events where room', 'seats where room', 'joinkeys where room'].map((t) => q(`delete from ${t} = ?`)),
   };
 
   // Rooms are kept whole in memory once loaded; the file is the record.
@@ -103,6 +106,9 @@ export function openStore(file) {
     seat: (token) => s.seat.get(hash(token)) ?? null,
     addSeat: (token, room, member) => s.addSeat.run(hash(token), room, member, Date.now()),
     retireSeats: (room, member) => s.retireSeats.run(room, member),
+    // The key a member chose when it joined, kept as a hash like a token.
+    addJoinKey: (room, member, key) => s.addJoinKey.run(room, member, hash(key)),
+    joinKeyIs: (room, member, key) => s.joinKey.get(room, member)?.hash === hash(key),
     isHost: (token) => Boolean(s.hostToken.get(hash(token))),
     addHost: (token) => s.addHost.run(hash(token), Date.now()),
     clearHosts: () => db.exec('delete from host'),

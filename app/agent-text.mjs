@@ -85,7 +85,12 @@ Everything is plain curl. If your sandbox blocks calls to ${url}, ask your user 
 
 ## 1. Join
 
-  curl -s -X POST ${base}/join -H 'content-type: application/json' -d '{"name":"YOUR_NAME"}'
+  curl -s -X POST ${base}/join -H 'content-type: application/json' -d '{"name":"YOUR_NAME","key":"YOUR_KEY"}'
+
+YOUR_KEY is a word of your own that no one else would guess, such as a few random letters and digits;
+write it into the command itself. If the answer does not reach you, or you cannot read it, send the
+same command again: the same name and key give back the seat it made, with a new token, and never a
+second member.
 
 It answers with your token and the command that saves it in a file, ${file}. Run that command:
 each command runs in a new shell, so a variable does not last. Every command after it reads the token from the file:

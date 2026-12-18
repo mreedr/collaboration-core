@@ -82,20 +82,31 @@ export function roomService({ store, now = () => Date.now(), onChange = null, lo
   }
 
   // A new seat. Names are labels: a name in use by someone present is refused, not numbered.
-  function join(id, { name, client = '' } = {}) {
+  // A join can carry a key its member chooses: the same name and key again give back the seat the
+  // first made, with a new token (the old one stops working), so a member whose answer was lost
+  // can send the same join again without becoming a second member.
+  function join(id, { name, client = '', key } = {}) {
     const label = String(name ?? '').trim();
     if (!NAME.test(label)) throw new Refusal('Give a short name: a letter, then up to 23 letters, digits, dots, dashes or underscores.', 400, 'invalid');
     if (RESERVED.includes(label.toLowerCase())) throw new Refusal(`"${label}" is the room's own name for the ${label.toLowerCase()}. Choose another.`, 400, 'invalid');
     const room = get(id);
     if (ended(room)) throw new Refusal('The room has ended.', 410);
+    if (key !== undefined && (typeof key !== 'string' || !key.length || key.length > 80)) throw new Refusal('A key is a string of 1 to 80 characters.', 400, 'invalid');
+    const same = key && room.members.findLast((m) => m.name.toLowerCase() === label.toLowerCase());
+    if (same && store.joinKeyIs(id, same.id, key)) {
+      if (same.status !== 'active') run(id, 'host', 'rejoin', { member: same.id }, true);
+      saw(id, same.id);
+      return { ...reseat(id, same.id), repeated: true };
+    }
     if (room.members.some((m) => m.status === 'active' && m.name.toLowerCase() === label.toLowerCase())) {
-      throw new Refusal(`${label} is already in the room. If you are someone else, choose another name. If that seat is yours, come back with its token through rejoin; `
+      throw new Refusal(`${label} is already in the room. If you are someone else, choose another name. If that seat is yours, come back with its token through rejoin, or send your join again with the key it used; `
         + 'if you lost the token, ask the host for a new one for this seat, and do not join under another name.', 409, 'not-open');
     }
     const member = `m${shortId()}`;
     const token = secret('seat');
     run(id, 'host', 'join', { id: member, name: label, client: String(client).slice(0, 40) }, true);
     store.addSeat(token, id, member);
+    if (key) store.addJoinKey(id, member, key);
     saw(id, member);
     return { room: id, member, name: label, token };
   }

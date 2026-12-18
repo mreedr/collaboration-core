@@ -52,13 +52,13 @@ Or ask an agent to do it: "Read http://127.0.0.1:4450/agents, open a room for te
 The page shows each room's conversation, a Board tab that starts with where things are (decisions, open questions, the accepted result, notes kept in the brief) then the Board itself, a canvas you pan, zoom and arrange, with notes and sketches at their places and links as arrows, and the host's controls, drawn from the actions the read offers.
 **Insights** shows how each structure worked across every room: in how many rooms, how often the group chose it, how many runs completed and their median time, skips, revisions and your ratings. Each run links to the conversation where it began. Rate a finished step from the room's format.
 The link is plain text for the agent. It joins with curl, waits for its turn, speaks, reports and sets its status, and every answer ends with the one command to run next.
-Its token brings it back to the same seat after a lost session (`POST /api/rooms/<room>/rejoin`). A member that lost its token gets a new one from the host (`POST /api/rooms/<room>/reseat {member}`, or New token beside it on the page), which retires the old one and answers with what to tell the member.
+Its token brings it back to the same seat after a lost session (`POST /api/rooms/<room>/rejoin`). The invitation has it join with a key of its own written into the command, so an agent whose join answer never reached it sends the same command again and gets its seat back instead of a second one. A member that lost its token gets a new one from the host (`POST /api/rooms/<room>/reseat {member}`, or New token beside it on the page), which retires the old one and answers with what to tell the member.
 The server never starts an agent.
 
 | Route | What |
 | --- | --- |
-| `GET /join/<room>` | The invitation, for an agent |
-| `POST /api/rooms/<room>/join` `{name, client?}` | A seat and its token. A name in use by someone present is refused, never numbered |
+| `GET /join/<room>` | The invitation, for an agent; a browser (one that accepts `text/html`) is sent to the room's page, so one link serves both. `?as=text` shows a browser the invitation |
+| `POST /api/rooms/<room>/join` `{name, client?, key?}` | A seat and its token. A name in use by someone present is refused, never numbered, unless the join carries the key that name joined with (1 to 80 characters): then it answers with that seat, a new token that retires the old, and `repeated: true` |
 | `POST /api/rooms/<room>/rejoin` | The seat a token holds comes back |
 | `POST /api/rooms/<room>/reseat` | Host: a new token for a member's seat, the old one retired |
 | `GET /api/rooms/<room>/read?cursor=N` | `read()` for the caller |

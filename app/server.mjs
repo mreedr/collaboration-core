@@ -128,6 +128,12 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
 
     let x;
     if (req.method === 'GET' && (x = path.match(/^\/join\/([\w-]+)$/))) {
+      // A person opening the link in a browser is taken to the room's page; an agent reads on.
+      if ((req.headers.accept ?? '').includes('text/html') && !u.searchParams.has('as')) {
+        rooms.room(x[1]);
+        res.writeHead(302, { location: `/#/r/${x[1]}`, 'cache-control': 'no-store' });
+        return res.end();
+      }
       const state = rooms.read(x[1], 'host', 0, { limit: 1 }).state;
       return send(res, 200, invitation({ url, room: x[1], state }));
     }
@@ -144,7 +150,9 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       const out = rooms.read(id, seat.member, 0);
       const file = tokenFile(id, seat.name);
       // The token comes first, so an agent that keeps only the start of this answer still has it.
-      return send(res, 200, `JOINED as ${seat.name}. Your token: ${seat.token}\nSave it in a file now; each command runs in a new shell, so a variable does not last:\n`
+      return send(res, 200, `JOINED${seat.repeated ? ' again' : ''} as ${seat.name}. Your token: ${seat.token}\n`
+        + (seat.repeated ? 'Your name and key gave you back the seat your first join made; any token it gave no longer works.\n' : '')
+        + `Save it in a file now; each command runs in a new shell, so a variable does not last:\n`
         + `  (umask 077; printf %s '${seat.token}' > ${file})\nEvery command below reads it from that file. If you lose your session, rejoin with it; never join a second time.\n\n`
         + agentText(out, { url, room: id, tokenFile: file }));
     }
