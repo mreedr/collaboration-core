@@ -161,6 +161,13 @@ function openForm(steps, starters) {
 
 // ---- a room ---------------------------------------------------------------------------
 
+// A side column shorter than the window stays at the top as the page scrolls. A taller one scrolls with
+// the page until its bottom is in view, then stays there, so none of its panels is ever cut off.
+const placeSide = (side) => { side.style.top = `${Math.min(16, innerHeight - side.offsetHeight - 16)}px`; };
+const sizes = new ResizeObserver((seen) => { for (const e of seen) placeSide(e.target); });
+addEventListener('resize', () => { for (const side of document.querySelectorAll('.room aside')) placeSide(side); });
+function stick(side) { sizes.observe(side); }
+
 async function roomPage(id, gen, focus = null) {
   const room = { id, cursor: 0, rev: -1, state: null, actions: [], board: null, brief: null, seen: new Set(), runs: [], tab: 'talk', presence: null };
   const transcript = h('div.transcript');
@@ -172,6 +179,7 @@ async function roomPage(id, gen, focus = null) {
   const tabs = h('div.tabs');
   const setTab = (tab) => { room.tab = tab; transcript.hidden = tab !== 'talk'; boardView.hidden = tab !== 'board'; render(); };
   $main.replaceChildren(head, error, h('div.room', left, h('section', tabs, transcript, boardView), right));
+  for (const side of [left, right]) stick(side);
   // The host's ratings of each step, kept by the server beside the room.
   const loadRuns = async () => { try { room.runs = await api(`/api/rooms/${id}/runs`); } catch { room.runs = []; } };
   // When each seat last called the server: a seat an agent left behind goes quiet.
