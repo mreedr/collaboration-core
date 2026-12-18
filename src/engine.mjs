@@ -17,7 +17,7 @@ import { advanceRule } from './rules.mjs';
 import { definitionOf, describeStep, parseFormat, stringOf } from './steps.mjs';
 import { Refusal } from './refusal.mjs';
 import { choicePart, readProposal, readBallot, collectFormats, commonFormat } from './choosing.mjs';
-import { active, member, nameOf, names, say, toOpen } from './messages.mjs';
+import { active, member, nameOf, names, say, toOpen, DECIDE, ABOUT } from './messages.mjs';
 import { due } from './turns.mjs';
 
 export { pinFile, unpinFile, addNote, addLink, addSketch, markNote } from './board.mjs';
@@ -35,12 +35,17 @@ export function parseOptions(list) {
   }).filter((o) => o.label);
 }
 
-// Lines like "DECIDE: Default network | loopback only — nobody else can reach it | tailnet — your devices can"
+// Lines like "DECIDE: Default network | loopback only — nobody else can reach it | tailnet — your devices can",
+// each optionally followed by "ABOUT: what to look at before choosing, links included".
 export function parseDecisions(text, prefix) {
-  return text.split('\n').map((l) => l.match(/^\s*[-*]?\s*\**DECIDE\**\s*:\s*(.+)$/i)?.[1]).filter(Boolean).map((rest, k) => {
+  const lines = text.split('\n');
+  return lines.map((l, i) => {
+    const rest = l.match(DECIDE)?.[1];
+    if (!rest) return null;
     const [question, ...options] = rest.split('|').map((s) => s.trim()).filter(Boolean);
-    return { id: `${prefix}q${k + 1}`, question, options: parseOptions(options) };
-  }).filter((q) => q.options.length >= 2);
+    const about = lines[i + 1]?.match(ABOUT)?.[1].trim().slice(0, 600);
+    return { question, options: parseOptions(options), ...(about && { about }) };
+  }).filter(Boolean).map((q, k) => ({ id: `${prefix}q${k + 1}`, ...q })).filter((q) => q.options.length >= 2);
 }
 
 // ---- moving through the string ------------------------------------------
@@ -633,11 +638,12 @@ export function speak(room, id, { text, vote, seen }) {
 
 // ---- questions for the host, at any time ---------------------------------------
 
-export function ask(room, from, { question, options, required = false }) {
+export function ask(room, from, { question, options, required = false, about }) {
   if (!question?.trim()) throw new Refusal('A question needs its text.', 400);
   const opts = options?.[0]?.label ? options : parseOptions(options ?? []);
   if (opts.length < 2) throw new Refusal('Give at least two options, each with what choosing it means: "label — what it means".', 400);
   const q = { id: `q${room.questions.length + 1}`, from, question: question.trim().slice(0, 300), options: opts.slice(0, 6), required: Boolean(required), status: 'open', at: room.updatedAt };
+  if (String(about ?? '').trim()) q.about = String(about).trim().slice(0, 600);
   room.questions.push(q);
   say(room, 'hub', 'question', `${nameOf(room, from)} asks the host${q.required ? ' (the room waits for the answer)' : ''}: ${q.question}`);
   return [{ type: 'question.asked', data: { question: q.id, required: q.required } }];

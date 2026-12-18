@@ -31,3 +31,11 @@ export function toOpen(room, which) {
   const opened = openers(room);
   return room.messages.filter((m) => m.audience && (m.group || m.sealed) && !opened.has(m.n) && which(m)).map((m) => m.n);
 }
+
+// A host choice in a message: "DECIDE: question | option - what it means | …", optionally followed
+// by "ABOUT: what to look at before choosing, links included".
+export const DECIDE = /^\s*[-*]?\s*\**DECIDE\**\s*:\s*(.+)$/i;
+export const ABOUT = /^\s*[-*]?\s*\**ABOUT\**\s*:\s*(.+)$/i;
+
+// A draft's text without its host choices: what an accepted result reads as.
+export const withoutDecisions = (text) => text.split('\n').filter((line) => !DECIDE.test(line) && !ABOUT.test(line)).join('\n').trim();

@@ -292,3 +292,19 @@ test('content gives one message only to a viewer who may read it, and every refu
   assert.equal(codes[0], 'not-found', 'another pair\'s talk is not found, not forbidden: its existence stays hidden');
   for (const a of [...s.read('host', 0).actions, ...s.read('a', 0).actions]) if (a.code) assert.ok(core.CODES.includes(a.code), a.code);
 });
+
+// Protects: a host choice can say what to look at and where, so the host can answer it.
+test('a choice for the host carries what to look at, and the accepted result leaves it out', () => {
+  const s = room('talk\nfinal by consent: a', ['a', 'b']);
+  s.say('a', 'Thoughts.\nDECIDE: Which colour? | red - warm | blue - cool\nABOUT: Both at http://example.test/colours');
+  s.say('b', 'Agreed.');
+  assert.equal(s.read('host', 0).state.questions[0].about, 'Both at http://example.test/colours');
+  s.say('a', 'The plan.\nDECIDE: Which sit? | D - shared | B - own\nABOUT: D left, B right: http://example.test/d-or-b.mp4\nDECIDE: Keep it? | yes - keep | no - drop');
+  s.say('b', 'consent');
+  const host = s.read('host', 0);
+  valid(host);
+  assert.equal(host.state.part.questions[0].about, 'D left, B right: http://example.test/d-or-b.mp4');
+  assert.equal(host.state.part.questions[1].about, undefined);
+  s.send('host', 'decide', { accept: true, answers: { [host.state.part.questions[0].id]: 'B', [host.state.part.questions[1].id]: 'yes' } });
+  assert.equal(s.read('host', 0).brief.result.text, 'The plan.');
+});

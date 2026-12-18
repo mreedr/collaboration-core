@@ -33,6 +33,15 @@ function h(spec, attrs = {}, ...kids) {
   return el;
 }
 
+// Text with its web links made clickable; everything else stays plain text.
+function linked(text) {
+  return String(text).split(/(https?:\/\/[^\s<>"')\]]+)/).map((part, i) => {
+    if (!(i % 2)) return part;
+    const url = part.replace(/[.,;:!?]+$/, '');
+    return [h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, url), part.slice(url.length)];
+  });
+}
+
 const when = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -385,6 +394,7 @@ function rightPanel(room, send) {
     if (!a) continue;
     out.push(h('section.panel', h('h2', q.required ? 'Question — the room waits' : 'Question'),
       h('div', h('strong', q.from.name), ': ', q.question),
+      q.about ? h('div.small.soft', linked(q.about)) : null,
       h('div.row', ...q.options.map((o) => h('button', { title: o.means, onclick: () => send('answer', { ...a.target, choice: o.label }) }, o.label)),
         h('button.quiet', { onclick: () => send('answer', { ...a.target, choice: 'later' }) }, 'Later'))));
   }
@@ -470,6 +480,7 @@ function decision(s, action, send) {
   const more = s.room.settings.continuous || s.steps.some((x) => x.state === 'next');
   const qs = (part.questions ?? []).map((q) => h('div.question',
     h('div', q.question),
+    q.about ? h('div.small.soft', linked(q.about)) : null,
     ...[...q.options, { label: 'later', means: 'decide later; it goes to open items' }].map((o) => h('label.option',
       h('input', { type: 'radio', name: q.id, 'data-key': `q-${q.id}-${o.label}`, onchange: () => { answers[q.id] = o.label; } }),
       h('span', h('strong', o.label), o.means ? h('span.soft', ` — ${o.means}`) : null)))));

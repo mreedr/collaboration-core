@@ -66,7 +66,8 @@ const state = obj({
   remaining: str,
   // doing: the member's own line of what they are on; working: they owe a report on a Work step.
   members: list(obj({ id: str, name: str, client: str, status: str, joinedAt: nullable(num), doing: nullable(str), working: bool })),
-  questions: list(obj({ id: str, from: person, question: str, options: list(obj({ label: str, means: str })), required: bool, status: str })),
+  questions: list(obj({ id: str, from: person, question: str, about: str, options: list(obj({ label: str, means: str })), required: bool, status: str },
+    ['id', 'from', 'question', 'options', 'required', 'status'])),
   proposals: list(obj({ id: str, from: person, string: str, reason: str, status: str, step: int })),
 });
 

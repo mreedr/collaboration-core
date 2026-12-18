@@ -4,7 +4,7 @@ import { choiceFrame } from './choosing.mjs';
 
 // ---- who is due ------------------------------------------------------------
 
-const DRAFT_FRAME = 'Write the draft for everyone to consent to: a summary of what this room agrees. Put each choice the host must make on its own line, each option with what choosing it means:\n  DECIDE: question | option - what it means | option - what it means';
+const DRAFT_FRAME = 'Write the draft for everyone to consent to: a summary of what this room agrees. Put each choice the host must make on its own line, each option with what choosing it means:\n  DECIDE: question | option - what it means | option - what it means\nWhen the host must look at something to choose, add a line straight after it saying what and where, links included:\n  ABOUT: what to look at, such as a film or a page, and its link';
 
 export function due(room) {
   const p = room.part;
@@ -52,7 +52,7 @@ export function due(room) {
   }
   if (p.stage === 'draft') {
     if (!p.drafter) return { members: [], host: true, why: 'Waiting for a member to join and draft.' };
-    const frame = p.version === 0 ? DRAFT_FRAME : `Revise your draft (version ${p.version}) to resolve the objections and any host note above. Keep each host choice as a DECIDE: line, each option with what it means.`;
+    const frame = p.version === 0 ? DRAFT_FRAME : `Revise your draft (version ${p.version}) to resolve the objections and any host note above. Keep each host choice as a DECIDE: line, each option with what it means, and its ABOUT: line if it has one.`;
     return { members: [p.drafter], frame, drafting: true, why: `Waiting on ${nameOf(room, p.drafter)} to write ${p.version ? `version ${p.version + 1}` : 'the draft'}.` };
   }
   if (p.stage === 'vote') {

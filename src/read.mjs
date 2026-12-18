@@ -167,6 +167,7 @@ function stateOf(room, who) {
     })),
     questions: room.questions.filter((q) => ['open', 'later'].includes(q.status)).map((q) => ({
       id: q.id, from: person(room, q.from), question: q.question, options: q.options, required: Boolean(q.required), status: q.status,
+      ...(q.about && { about: q.about }),
     })),
     proposals: room.proposals.filter((p) => ['open', 'voting'].includes(p.status)).map((p) => ({
       id: p.id, from: person(room, p.from), string: p.string, reason: p.reason, status: p.status, step: p.step,
