@@ -352,7 +352,8 @@ function rightPanel(room, send) {
     progress?.total ? h('div.small.soft', `${progress.done} of ${progress.total} ${progress.unit}`) : null,
     progress?.total ? h('div.bar', h('span', { style: `width:${Math.round((100 * progress.done) / progress.total)}%` })) : null,
     s.due.deadline ? h('div.clock.small', { 'data-deadline': s.due.deadline }, left_(s.due.deadline)) : null,
-    controls(room, offered, send)));
+    controls(room, offered, send),
+    timer(room, one('timer'), send)));
 
   // A draft waiting on the host; once one is accepted, where to read it.
   const decide = one('decide');
@@ -436,6 +437,17 @@ function controls(room, offered, send) {
     buttons.push(h(action === 'start' ? 'button.primary' : 'button', { onclick: () => (!ask || confirm(ask)) && send('control', a.target) }, CONTROL[action]));
   }
   return buttons.length ? h('div.row', { style: 'margin-top:12px' }, ...buttons) : null;
+}
+
+// The turn timer, changed or turned off while the room runs; the turn in progress gets the new time from now.
+function timer(room, action, send) {
+  if (!action) return null;
+  const set = room.state.room.settings.turnMinutes;
+  const minutes = h('input', { 'data-key': 'timer', type: 'number', min: 0, max: 1440, placeholder: 'off', value: set ?? '', style: 'width:5em' });
+  return h('div.row.small', { style: 'margin-top:10px;align-items:center;gap:6px' },
+    h('span.soft', 'Turn timer'), minutes, h('span.soft', 'minutes'),
+    h('button', { onclick: () => send('timer', { minutes: Number(minutes.value) || 0 }) }, 'Set'),
+    set ? h('button', { onclick: () => send('timer', { minutes: 0 }) }, 'Off') : null);
 }
 
 function decision(s, action, send) {

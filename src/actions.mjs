@@ -60,6 +60,7 @@ export function actionsFor(room, viewer) {
     add('editFormat', {}, ['string', 'opening'], closed ||
       (room.status === 'idle' && p?.kind === 'choosing' && blocked('Resume the paused vote first.')));
     add('steer', {}, ['text'], closed);
+    add('timer', {}, ['minutes'], closed);
     add('disconnect', {}, ['member'], closed || (!people.length && blocked('Nobody is connected.')));
     for (const q of room.questions) {
       if (q.status === 'open' || q.status === 'later') add('answer', { question: q.id }, ['choice', 'note']);

@@ -265,3 +265,15 @@ test('a finished group cannot pass private writing to future visitors', () => {
   s.send('host', 'join', { id: 'e', name: 'e' });
   for (const viewer of ['e', 'host']) assert.doesNotMatch(JSON.stringify(core.read(s.room, viewer)), /Do not forward/);
 });
+
+// Protects: a host can give a running room more time, or none, without stopping it.
+test('the host changes a running room\'s turn timer, counted from the change, or turns it off', () => {
+  const s = setup(core, { string: 'write blind\ntalk', turnMinutes: 5 });
+  s.send('host', 'timer', { minutes: 15 });
+  assert.equal(core.deadline(s.room), s.room.updatedAt + 15 * 60000);
+  assert.equal(core.read(s.room, 'host').state.room.settings.turnMinutes, 15);
+  s.send('host', 'timer', { minutes: 0 });
+  assert.equal(core.deadline(s.room), null);
+  assert.ok(core.read(s.room, 'host').messages.some((m) => /turned off the turn timer/.test(m.text)));
+  assert.throws(() => s.send('host', 'timer', { minutes: -1 }), /minutes/);
+});

@@ -132,7 +132,7 @@ Adapters can also supply `openedBy: { actor }` and `source` for attribution.
 
 | Actor | Commands and bodies |
 | --- | --- |
-| Host | `join {id, name, client}`, `rejoin {member}`, `disconnect {member}`, `control {action, member?}`, `tick`, `steer {text}` |
+| Host | `join {id, name, client}`, `rejoin {member}`, `disconnect {member}`, `control {action, member?}`, `tick`, `steer {text}`, `timer {minutes}` (changes the turn timer while the room runs, 0 turns it off; the turn in progress gets the new time from now) |
 | Host | `editFormat {string, opening?}`, `resolveProposal {id, accept}`, `answer {id, choice, note?}`, `decide {accept, answers?, note?, end?}` (`end: true` makes the accepted draft the room's last word) |
 | Host | `pin {name, text}`, `unpin {name}`, `markNote {id, important}` |
 | Member | `speak {turn, text, vote?, seen?}`, `ask {question, options, required?}`, `propose {string, reason}`, `status {text}`, `leave` |

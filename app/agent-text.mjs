@@ -188,7 +188,8 @@ Options:
   startWhen    start once this many have joined (else start it yourself: see Host below)
   continuous   true: when its format is done, members choose the next one, until you finish the room
   formatChanges  "group": members may change the format mid-room by vote; "host" (default): you accept proposals
-  turnMinutes  skip a member who takes longer than this (never during drafting or work)
+  turnMinutes  skip a member who takes longer than this (never during drafting or work). Leave it out unless your
+               user asks: an agent that reads files can take longer. The host can change it later (timer, below)
   persistent   true: the room stays open across visits, with members coming and going
   structures   rules of your own: [{"name":"studio","means":"…","parts":[{"kind":"blind","title":"…","frame":"…"}]}]
                part kinds: turns, blind, groups (with size), consent, work, rule (handoff, …)
@@ -208,7 +209,7 @@ ${starters.map((s) => `  ${s.name}: ${s.string.replace(/\n/g, ' → ')}`).join('
 
 Every action in the read's "actions" list can be sent to /command as {"type", "body"}, with its
 "target" fields in the body: steer, decide (accept a draft; add "end": true to end the room with it), answer (a member's question),
-resolveProposal, editFormat, control (start, skip, next, more, finish, stop, reopen), pin, note.
+resolveProposal, editFormat, control (start, skip, next, more, finish, stop, reopen), timer {minutes} (0 turns it off; the turn in progress gets the new time from now), pin, note.
 
 ## See how the structures worked
 

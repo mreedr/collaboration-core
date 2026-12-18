@@ -548,6 +548,18 @@ export function control(room, action, by = 'host', { member: target = null } = {
   return events;
 }
 
+// The turn timer, changed while the room runs: the turn in progress gets the new time from now.
+export function setTimer(room, minutes) {
+  if (['done', 'stopped'].includes(room.status)) throw new Refusal('The room has ended.', 409, 'ended');
+  const m = Number(minutes ?? 0);
+  if (!Number.isFinite(m) || m < 0 || m > 1440) throw new Refusal('Give the turn timer in minutes, from 0 (off) to 1440.', 400);
+  room.settings.turnMinutes = m || null;
+  room.dueSince = room.updatedAt;
+  say(room, 'hub', 'step', m ? `The host set the turn timer to ${m} minute${m === 1 ? '' : 's'}; the turn in progress has that long from now.`
+    : 'The host turned off the turn timer.');
+  return [{ type: 'host.timer', data: { minutes: m || null } }];
+}
+
 export function steer(room, text) {
   if (!text?.trim()) throw new Refusal('A steer needs some text.', 400);
   say(room, 'host', 'steer', text.trim());

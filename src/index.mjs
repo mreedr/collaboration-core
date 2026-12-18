@@ -82,6 +82,7 @@ function apply(room, actor, type, body) {
         if (deadline(room) == null || deadline(room) > room.updatedAt) throw new Refusal('No turn has expired.');
         return engine.control(room, 'skip', 'timer');
       case 'steer': return engine.steer(room, body.text);
+      case 'timer': return engine.setTimer(room, body.minutes);
       case 'decide': return engine.decide(room, body);
       case 'answer': return engine.answer(room, body.question ?? body.id, body);
       case 'editFormat': return engine.editFormat(room, String(body.string ?? ''), 'host', { opening: body.opening });
