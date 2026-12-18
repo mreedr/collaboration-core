@@ -62,6 +62,20 @@ test('a required question holds the room until the host answers; options carry t
   assert.deepEqual(s.due(), ['a']);
 });
 
+// Regression: a question the host had settled another way, as by a steer, could not be closed:
+// every answer outside its options was refused, and "later" left it open for good.
+test('the host can answer a question in its own words, including one put off till later', () => {
+  const s = drive('talk, 2 rounds', ['a']);
+  s.send('a', 'ask', { question: 'Which next?', options: ['roll — test the roll', 'rock — test the rock'] });
+  const [q] = s.state().questions;
+  s.send('host', 'answer', { question: q.id, choice: 'later' });
+  s.send('host', 'answer', { question: q.id, choice: 'Neither: the leg raise, as I said in the steer' });
+  assert.deepEqual(s.state().questions.map((x) => x.status), []);
+  const { brief } = s.read();
+  assert.deepEqual(brief.openItems ?? [], []);
+  assert.equal(brief.decisions.at(-1).answer, 'Neither: the leg raise, as I said in the steer');
+});
+
 // Protects: the rest of the format can change mid-room, and a proposal cannot outlive its step.
 test('the next steps change by the host or an accepted proposal; a stale proposal lapses', () => {
   const s = drive('talk\ncritique\nfinal by consent', ['a']);

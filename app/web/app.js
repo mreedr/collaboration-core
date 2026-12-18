@@ -396,6 +396,10 @@ function rightPanel(room, send) {
       h('div', h('strong', q.from.name), ': ', q.question),
       q.about ? h('div.small.soft', linked(q.about)) : null,
       h('div.row', ...q.options.map((o) => h('button', { title: o.means, onclick: () => send('answer', { ...a.target, choice: o.label }) }, o.label)),
+        h('button.quiet', { title: 'Answer in your own words, as when a steer already settled it', onclick: () => {
+          const own = prompt(q.question, '');
+          if (own?.trim()) send('answer', { ...a.target, choice: own.trim() });
+        } }, 'Other…'),
         h('button.quiet', { onclick: () => send('answer', { ...a.target, choice: 'later' }) }, 'Later'))));
   }
 

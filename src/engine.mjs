@@ -674,7 +674,9 @@ export function answer(room, qid, { choice, note }) {
     room.openItems.push({ id: q.id, question: q.question, options: q.options.map((o) => o.label) });
     say(room, 'host', 'decision', `Decide later: ${q.question} (it goes to open items)${note ? `\n${note}` : ''}`);
   } else {
-    if (!q.options.some((o) => o.label === choice)) throw new Refusal(`"${choice}" is not an option for: ${q.question}`, 400);
+    // The host may answer in its own words, as when a steer already settled the question.
+    choice = String(choice ?? '').trim().slice(0, 300);
+    if (!choice) throw new Refusal(`Choose an option or answer in your own words: ${q.question}`, 400);
     if (q.status === 'later') room.openItems = room.openItems.filter((o) => o.id !== q.id);
     q.status = 'answered';
     q.answer = choice;
