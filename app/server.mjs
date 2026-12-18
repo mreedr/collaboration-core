@@ -68,8 +68,9 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       throw new Refusal('The authorization header has no token. If your command reads it from a file, the file is missing or empty: '
         + 'save the token your join answer gave you there and run the command again. Do not join a second time.', 401, 'no-token');
     }
-    // An open server has no host tokens to check, so a cookie left from a --secure run is ignored.
-    const stale = credentials.cookie && !store.isHost(credentials.token) && !secure;
+    // Only a sign-in link sets the cookie, so one that is no longer a host token is left from an earlier
+    // start: ignored, and a --secure page then asks the host to sign in again.
+    const stale = credentials.cookie && !store.isHost(credentials.token);
     const token = stale ? null : credentials.token;
     const cookie = stale ? false : credentials.cookie;
 
@@ -137,6 +138,7 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       return wantsText(req, u) ? send(res, 200, `BACK as ${seat.name}.\n\n` + agentText(out, { url, room: id, tokenFile: tokenFile(id, seat.name) })) : send(res, 200, seat);
     }
 
+    if (secure && !token) throw new Refusal('Sign in as the host with the link the server printed; a restart retires earlier links. A member sends its token as  authorization: Bearer <token>.', 401, 'forbidden');
     const who = rooms.viewer(id, token, { host: !secure });
     const cursor = Number(u.searchParams.get('cursor') ?? 0);
     const limit = u.searchParams.has('limit') ? Number(u.searchParams.get('limit')) : undefined;

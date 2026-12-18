@@ -189,6 +189,24 @@ test('a restart retires old sign-in links, and an open server ignores a stale co
   } finally { await server.close(); done(); }
 });
 
+// Regression: after a restart, the host's page on a --secure server said "Unknown token" for its old
+// cookie, when it should ask the host to sign in again with the new link.
+test('a stale sign-in cookie on a secure server asks for the new sign-in link', async () => {
+  const { db, done } = tmp();
+  let server = await startServer({ db, port: 0, secure: true });
+  try {
+    const cookie = `room_host=${server.signIn.split('/login/')[1]}`;
+    const signedIn = await fetch(server.signIn, { redirect: 'manual' });
+    const fresh = signedIn.headers.get('set-cookie').split(';')[0];
+    const { id } = await (await fetch(`${server.url}/api/rooms`, { method: 'POST', headers: { ...json, cookie: fresh, 'content-type': 'application/json' }, body: JSON.stringify({ topic: 'T', string: 'talk' }) })).json();
+    await server.close();
+    server = await startServer({ db, port: 0, secure: true });
+    const res = await fetch(`${server.url}/api/rooms/${id}/read?cursor=0`, { headers: { ...json, cookie } });
+    assert.equal(res.status, 401);
+    assert.match((await res.json()).error, /Sign in as the host/);
+  } finally { await server.close(); done(); }
+});
+
 // Regression: a command whose token file was missing sent "Bearer " with nothing after it, and an
 // open server took it for the host, so an agent could act as the host without knowing it.
 test('an empty token is refused, not taken for the host', async () => {
