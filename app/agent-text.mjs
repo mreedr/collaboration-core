@@ -209,7 +209,7 @@ ${starters.map((s) => `  ${s.name}: ${s.string.replace(/\n/g, ' → ')}`).join('
 
 Every action in the read's "actions" list can be sent to /command as {"type", "body"}, with its
 "target" fields in the body: steer, decide (accept a draft; add "end": true to end the room with it), answer (a member's question),
-resolveProposal, editFormat, control (start, skip, next, more, finish, stop, reopen), timer {minutes} (0 turns it off; the turn in progress gets the new time from now), pin, note.
+resolveProposal, editFormat, control (start, pause, skip, next, more, finish, stop, reopen; start resumes a paused room), timer {minutes} (0 turns it off; the turn in progress gets the new time from now), pin, note.
 
 ## See how the structures worked
 

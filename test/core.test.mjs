@@ -267,6 +267,25 @@ test('a finished group cannot pass private writing to future visitors', () => {
 });
 
 // Protects: a host can give a running room more time, or none, without stopping it.
+test('the host pauses a room with its members kept, and resuming gives back the same turn', () => {
+  const s = setup(core, { string: 'talk', turnMinutes: 5 });
+  const [due] = waiting(s.room);
+  const turn = core.read(s.room, due).state.you.turn;
+  s.send('host', 'control', { action: 'pause' });
+  assert.deepEqual(waiting(s.room), []);
+  assert.equal(core.deadline(s.room), null);
+  const spoken = s.room.messages.length;
+  assert.throws(() => core.command(s.room, due, 'speak', { turn, text: 'held' }, 99), (e) => e.code === 'paused');
+  s.send('host', 'disconnect', { member: 'b' });
+  s.send('host', 'rejoin', { member: 'b' });
+  assert.equal(s.room.status, 'idle');
+  s.send('host', 'control', { action: 'start' });
+  assert.equal(core.read(s.room, due).state.you.turn, turn);
+  assert.equal(core.deadline(s.room), s.room.updatedAt + 5 * 60000);
+  s.send(due, 'speak', { turn, text: 'held' });
+  assert.ok(s.room.messages.slice(spoken).some((m) => m.text === 'held'));
+});
+
 test('the host changes a running room\'s turn timer, counted from the change, or turns it off', () => {
   const s = setup(core, { string: 'write blind\ntalk', turnMinutes: 5 });
   s.send('host', 'timer', { minutes: 15 });

@@ -443,7 +443,7 @@ async function reseat(id, m) {
 }
 
 const CONTROL = {
-  start: 'Start', next: 'Next step', more: 'One more round', unskip: 'Undo skip', finish: 'Finish the room', stop: 'Stop', reopen: 'Reopen',
+  start: 'Start', pause: 'Pause', next: 'Next step', more: 'One more round', unskip: 'Undo skip', finish: 'Finish the room', stop: 'Stop', reopen: 'Reopen',
 };
 
 function controls(room, offered, send) {
@@ -457,7 +457,8 @@ function controls(room, offered, send) {
     }
     if (!CONTROL[action]) continue;
     const ask = { stop: 'Stop the room? Members are sent away.', finish: 'End the room for good?' }[action];
-    buttons.push(h(action === 'start' ? 'button.primary' : 'button', { onclick: () => (!ask || confirm(ask)) && send('control', a.target) }, CONTROL[action]));
+    const label = action === 'start' && room.state.room.status === 'idle' ? 'Resume' : CONTROL[action];
+    buttons.push(h(action === 'start' ? 'button.primary' : 'button', { onclick: () => (!ask || confirm(ask)) && send('control', a.target) }, label));
   }
   return buttons.length ? h('div.row', { style: 'margin-top:12px' }, ...buttons) : null;
 }

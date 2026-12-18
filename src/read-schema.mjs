@@ -37,7 +37,7 @@ const message = obj({
 }, ['n', 'from', 'fromName', 'kind', 'text', 'scope']);
 
 // Every refusal, thrown or attached to an action, carries one of these codes.
-export const CODES = ['forbidden', 'invalid', 'not-found', 'not-open', 'not-due', 'stale-turn', 'stale-draft', 'ended'];
+export const CODES = ['forbidden', 'invalid', 'not-found', 'not-open', 'not-due', 'stale-turn', 'stale-draft', 'ended', 'paused'];
 const code = { enum: CODES };
 
 const action = obj({

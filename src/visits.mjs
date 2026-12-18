@@ -36,6 +36,9 @@ export function threshold(room) {
 
 export function idleDue(room) {
   const count = active(room).length;
+  if (room.idle?.reason === 'host') {
+    return { members: [], host: count > 0, why: 'The host paused the room at ' + (room.part?.title || 'the next step') + '. Members keep their seats and their turns; keep waiting until the host resumes it.' };
+  }
   const want = threshold(room);
   const state = betweenVisits(room) ? 'Visit complete.' : 'Paused at ' + (room.part?.title || 'the next step') + '.';
   const next = !count ? 'No members here. Invite members to continue.'

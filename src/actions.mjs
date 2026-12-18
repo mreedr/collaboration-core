@@ -13,6 +13,7 @@ function requireViewer(room, viewer) {
 const blocked = (reason, code = 'not-open') => ({ reason, code });
 const ended = blocked('The room has ended.', 'ended');
 const notDue = blocked('Nobody is due to speak.', 'not-due');
+const paused = blocked('The host paused the room, so your reply was not posted. Keep it, keep waiting, and send it again with the same turn when the room resumes.', 'paused');
 const draftId = (room) => {
   const draft = room.messages.findLast((m) => m.kind === 'draft' && m.step === room.at.step);
   return draft?.n ?? null;
@@ -39,6 +40,7 @@ export function actionsFor(room, viewer) {
     control('start', closed || (!waiting && blocked('The room has already started.')) ||
       (!people.length && blocked('Nobody has joined yet.')) ||
       (p?.kind === 'groups' && people.length < 2 && blocked('A group needs at least two members to resume.')));
+    control('pause', closed || (!running && blocked('Only a running room can pause.')));
     control('reopen', !finished && blocked('Only an ended room can reopen.'));
     control('stop', closed);
     control('finish', closed || (!room.settings.continuous && blocked('Only a continuous room is ended this way; it ends with its format.')));
@@ -74,7 +76,8 @@ export function actionsFor(room, viewer) {
   } else {
     const turn = turnOf(room, viewer);
     add('speak', turn ? { turn } : {}, ['text', 'vote', 'seen'],
-      finished ? ended : !turn && blocked(d.why || 'It is not your turn.', 'not-due'));
+      finished ? ended : room.idle?.reason === 'host' ? paused
+        : !turn && blocked(d.why || 'It is not your turn.', 'not-due'));
     add('ask', {}, ['question', 'options', 'required'], finished && ended);
     add('propose', {}, ['string', 'reason'], finished ? ended :
       (p?.change || room.steps.length === room.at.step) && blocked('Propose a format on your turn while the members choose one.'));
@@ -134,6 +137,7 @@ export function checkCommand(room, actor, type, body, strict) {
   }
   if (field && (body[field] == null || body[field] === '')) invalid('Include the ' + field + ' target from the action.');
   const action = candidates.find((a) => Object.entries(a.target).every(([k, v]) => body[k] === v));
+  if (field === 'turn' && action?.code === 'paused') throw new Refusal(action.reason, 409, 'paused');
   if (field === 'turn' && (!action || !action.allowed)) {
     throw new Refusal('Turn ' + body.turn + ' has passed, so your reply was not posted. ' + due(room).why, 409, 'stale-turn');
   }

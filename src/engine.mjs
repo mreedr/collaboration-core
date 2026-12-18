@@ -383,6 +383,8 @@ export function setStatus(room, id, { text }) {
 }
 
 function admitted(room, id, events) {
+  // A room the host paused waits for the host, however many come back.
+  if (room.idle?.reason === 'host') return events;
   if (room.status === 'idle') {
     const want = threshold(room);
     if (want && active(room).length >= want) resume(room, events);
@@ -408,8 +410,16 @@ function resume(room, events) {
   const p = room.part;
   if (!people.length) throw new Refusal('Nobody has joined yet.');
   if (p?.kind === 'groups' && people.length < 2) throw new Refusal('A group needs at least two members to resume.');
+  // After the host's pause, with the same members in their seats, everything is where it was:
+  // each turn keeps its id, so a reply refused while paused can be sent again.
+  const held = room.idle?.reason === 'host' && p && String(room.idle.members) === String(people.map((m) => m.id));
   room.status = 'running';
   delete room.idle;
+  if (held) {
+    say(room, 'hub', 'step', 'The host resumed the room where it paused.');
+    events.push({ type: 'room.resumed', data: { fresh: false, ...room.at } });
+    return;
+  }
   say(room, 'hub', 'step', fresh ? 'A new visit starts.' : 'The room resumed where it paused.');
   events.push({ type: 'room.resumed', data: { fresh, ...room.at } });
 
@@ -482,6 +492,13 @@ export function control(room, action, by = 'host', { member: target = null } = {
     room.visit = room.messages.length + 1;
     say(room, 'hub', 'step', 'The host reopened the room. New members will choose the next steps unless the host sets them.');
     events.push({ type: 'room.reopened', data: { from: last, message: room.visit } });
+  } else if (action === 'pause') {
+    // Members keep their seats and their turns; nothing moves and no timer runs until the host resumes.
+    if (room.status !== 'running') throw new Refusal('Only a running room can pause.');
+    room.status = 'idle';
+    room.idle = { reason: 'host', since: room.updatedAt, members: active(room).map((m) => m.id) };
+    say(room, 'hub', 'step', 'The host paused the room. Members keep their seats and their turns until the host resumes it.');
+    events.push({ type: 'room.idle', data: { reason: 'host', ...room.at } });
   } else if (action === 'start' && room.status === 'idle') {
     resume(room, events);
   } else if (action === 'start') {
