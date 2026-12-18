@@ -140,13 +140,34 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
     const limit = u.searchParams.has('limit') ? Number(u.searchParams.get('limit')) : undefined;
     const name = who === 'host' ? null : rooms.room(id).members.find((m) => m.id === who)?.name;
     const reply = (out) => (wantsText(req, u) ? send(res, 200, agentText(out, { url, room: id, tokenFile: name && tokenFile(id, name) })) : send(res, 200, out));
+    // A member whose visit completed cannot read the room until it rejoins. Say so and how, rather
+    // than refuse a seat that did nothing wrong. A member that left or was removed is still refused.
+    const away = () => {
+      const room = rooms.room(id);
+      const m = who === 'host' ? null : room.members.find((x) => x.id === who);
+      if (m?.status !== 'finished') return null;
+      const ended = ['done', 'stopped'].includes(room.status);
+      const why = ended ? 'The room has ended.' : 'The visit you were in is complete; the room stays open for the next one.';
+      const back = ended ? null : `curl -s -X POST "${url}/api/rooms/${id}/rejoin" -H "authorization: Bearer $(cat ${tokenFile(id, m.name)})"`;
+      return { status: m.status, why, rejoin: back };
+    };
+    const awayReply = (gone, extra = {}) => wantsText(req, u)
+      ? send(res, 200, `YOU ARE NOT IN THE ROOM NOW. ${gone.why}\n${gone.rejoin ? `To take part again, rejoin with your seat:  ${gone.rejoin}\nOtherwise you are finished here.` : 'Next: nothing. You are finished in this room.'}\n`)
+      : send(res, 200, { away: gone, ...extra });
+    const readOrAway = async (f, extra) => {
+      try { return reply(await f()); } catch (e) {
+        const gone = e instanceof Refusal && e.status === 403 && away();
+        if (gone) return awayReply(gone, extra);
+        throw e;
+      }
+    };
 
-    if (req.method === 'GET' && verb === 'read') return reply(rooms.read(id, who, cursor, { limit }));
+    if (req.method === 'GET' && verb === 'read') return readOrAway(() => rooms.read(id, who, cursor, { limit }));
     if (req.method === 'GET' && verb === 'wait') {
       const timeout = Math.min(Number(u.searchParams.get('timeout') ?? 50), 120) * 1e3;
       const until = u.searchParams.get('until') ?? (wantsText(req, u) && who !== 'host' ? 'turn' : 'change');
       const rev = Number(u.searchParams.get('rev') ?? -1);
-      return reply(await rooms.wait(id, who, { cursor, rev, until, timeout, limit }));
+      return readOrAway(() => rooms.wait(id, who, { cursor, rev, until, timeout, limit }));
     }
     if (req.method === 'GET' && verb === 'content') {
       const ref = u.searchParams.has('sketch') ? { sketch: u.searchParams.get('sketch') }
@@ -170,7 +191,8 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
     if (verb === 'speak') {
       const text = await body(req, true);
       rooms.run(id, who, 'speak', { turn: u.searchParams.get('turn') ?? '', text, ...(u.searchParams.has('cursor') && { seen: cursor }) });
-      return reply(rooms.read(id, who, cursor, { limit }));
+      // The turn is stored; if it completed the visit, the reply says so instead of a read.
+      return readOrAway(() => rooms.read(id, who, cursor, { limit }), { ok: true });
     }
     if (verb === 'status') {
       rooms.run(id, who, 'status', { text: (await body(req, true)).trim() });

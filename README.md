@@ -172,6 +172,7 @@ A room can hold work that takes longer than a turn, by agents that come and go.
   It takes part in what is left, as a newcomer would, without a second turn it still holds.
   The adapter decides who may: use it when a returning agent proves it held the seat, instead of joining it under a new numbered name.
   It is refused when the room has ended or an active member has the name.
+  In the app, a member whose visit completed is answered, on its turn's reply and on every read or wait after it, that the visit is complete, with the curl that rejoins its seat; JSON clients get `{ away: { status, why, rejoin } }`.
 
 ## Storing a room
 

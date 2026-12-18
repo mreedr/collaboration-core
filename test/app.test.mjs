@@ -276,3 +276,31 @@ test('an agent is told how to read a pinned file, learns its note\'s id, and is 
     assert.doesNotMatch(await text(`/api/rooms/${id}/read?cursor=${cursor}`), /Topic:/);
   } finally { await server.close(); }
 });
+
+// Regression: in a room that stays open between visits, the turn that completed a visit was stored
+// but answered "REFUSED: That member is not in the room", and so was every wait after it. Nothing
+// said the visit was over or how to come back for the next one.
+test('a member whose visit completes is told so and how to rejoin, and can', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk', startWhen: 2, persistent: true });
+    const a = await host.post(`/api/rooms/${id}/join`, { name: 'a' });
+    const b = await host.post(`/api/rooms/${id}/join`, { name: 'b' });
+    const text = async (seat, path, init = {}) => {
+      const res = await fetch(server.url + path, { ...init, headers: { authorization: `Bearer ${seat.token}`, 'user-agent': 'curl/8.7' } });
+      return { status: res.status, body: await res.text() };
+    };
+    let last;
+    for (const seat of [a, b]) {
+      const turn = (await client(server.url, seat.token).get(`/api/rooms/${id}/read`)).state.you.turn;
+      last = await text(seat, `/api/rooms/${id}/speak?turn=${encodeURIComponent(turn)}`, { method: 'POST', body: 'said' });
+    }
+    assert.equal(last.status, 200);
+    assert.match(last.body, /visit you were in is complete[\s\S]*\/rejoin/);
+    const waited = await text(a, `/api/rooms/${id}/wait?cursor=0&timeout=1`);
+    assert.equal(waited.status, 200);
+    assert.match(waited.body, /visit you were in is complete[\s\S]*\/rejoin/);
+    assert.match((await text(a, `/api/rooms/${id}/rejoin`, { method: 'POST' })).body, /^BACK as a/);
+  } finally { await server.close(); }
+});

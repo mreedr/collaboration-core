@@ -62,7 +62,7 @@ export async function runReview({ topic, out = 'result.md', members = 2, nudgeMi
   return { server, room, link: server.host.link(room), finished };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     out: { type: 'string', default: 'result.md' },
     members: { type: 'string', default: '2' },
