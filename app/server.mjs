@@ -8,6 +8,7 @@ import { STEPS, STARTERS, Refusal } from '../src/index.mjs';
 import { openStore, secret } from './store.mjs';
 import { roomService } from './rooms.mjs';
 import { agentText, invitation, hostGuide, tokenFile } from './agent-text.mjs';
+import { boardPage, pictures } from './picture.mjs';
 
 const WEB = new URL('./web/', import.meta.url);
 const FILES = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
@@ -21,6 +22,7 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
   const host = '127.0.0.1';
   const store = openStore(db);
   const rooms = roomService({ store, onChange, log, ...(now && { now }) });
+  const pics = pictures({ log });
   let url = '';
   let allowed = new Set();
 
@@ -183,6 +185,18 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       if (ref.sketch && wantsText(req, u)) return send(res, 200, got.sketch.html);
       return send(res, 200, got);
     }
+    // A picture of the board as this viewer sees it: whole, or around one item.
+    if (req.method === 'GET' && verb === 'picture') {
+      const board = rooms.read(id, who, 0, { limit: 1 }).board;
+      const around = u.searchParams.get('around') ?? undefined;
+      const made = boardPage(board, (sid) => rooms.content(id, who, { sketch: sid }).sketch.html, { around });
+      if (!made) throw new Refusal('The board is empty, so there is nothing to picture.', 404, 'not-found');
+      if (made.missing) throw new Refusal(`There is no ${around} on the board.`, 404, 'not-found');
+      let png;
+      try { png = await pics.png(made); } catch (e) { throw new Refusal(e.message, 501, 'unavailable'); }
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' });
+      return res.end(png);
+    }
     const hostOnly = () => { if (who !== 'host') throw new Refusal('Host only.', 403, 'forbidden'); };
     if (req.method === 'GET' && verb === 'events') { hostOnly(); return send(res, 200, store.events(id)); }
     if (req.method === 'GET' && verb === 'runs') { hostOnly(); return send(res, 200, rooms.runs(id)); }
@@ -249,6 +263,6 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       list: () => rooms.list(),
       link: (id) => `${url}/join/${id}`,
     },
-    close: () => new Promise((resolve) => { rooms.stop(); server.closeAllConnections?.(); server.close(() => { store.close(); resolve(); }); }),
+    close: () => new Promise((resolve) => { rooms.stop(); server.closeAllConnections?.(); server.close(async () => { await pics.close(); store.close(); resolve(); }); }),
   };
 }

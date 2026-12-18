@@ -324,3 +324,46 @@ test('an agent is told how to read a sketch, and reads it as its own SVG', async
     assert.equal(await text(`${how[1]}s1${how[2]}`), svg);
   } finally { await server.close(); }
 });
+
+// Protects: an agent can look at the board, as it sees it, to check what it drew and where things
+// sit; a drawing another member made during a blind part stays out of that picture until it opens.
+test('an agent fetches a picture of the board as it sees it, without what is sealed from it', async () => {
+  const server = await startServer({ port: 0 });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch());
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'Draw', string: 'write blind', startWhen: 2 });
+    const a = await host.post(`/api/rooms/${id}/join`, { name: 'a' });
+    const b = await host.post(`/api/rooms/${id}/join`, { name: 'b' });
+    const draw = (seat, fill) => client(server.url, seat.token).post(`/api/rooms/${id}/command`, { type: 'sketch',
+      body: { title: fill, html: `<svg viewBox="0 0 800 500"><rect width="800" height="500" fill="${fill}"/></svg>` } });
+    await draw(a, 'red');
+    await draw(b, 'blue');
+    // How much of the picture is pure red and pure blue, read back in a browser.
+    const colours = async (seat) => {
+      const res = await fetch(`${server.url}/api/rooms/${id}/picture`, { headers: { authorization: `Bearer ${seat.token}` } });
+      assert.equal(res.headers.get('content-type'), 'image/png');
+      const png = Buffer.from(await res.arrayBuffer()).toString('base64');
+      const tab = await browser.newPage();
+      const count = await tab.evaluate(async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let red = 0, blue = 0;
+        for (let i = 0; i < d.length; i += 4) { if (d[i] > 240 && d[i + 2] < 15) red += 1; if (d[i + 2] > 240 && d[i] < 15) blue += 1; }
+        return { red, blue };
+      }, `data:image/png;base64,${png}`);
+      await tab.close();
+      return count;
+    };
+    const seenByB = await colours(b);
+    assert.ok(seenByB.blue > 1000, 'b sees its own drawing');
+    assert.equal(seenByB.red, 0, 'b does not see a\'s sealed drawing');
+    assert.ok((await colours(a)).red > 1000, 'a sees its own drawing');
+  } finally { await browser.close(); await server.close(); }
+});
