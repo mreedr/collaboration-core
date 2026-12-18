@@ -167,11 +167,13 @@ A room can hold work that takes longer than a turn, by agents that come and go.
   Skip and unskip work as on a blind step, a newcomer joins the work, and no turn timer runs.
   `due.kind` is `work` and progress counts `reports`. The starter "Build together" is `talk, work, critique, work, final by consent`.
 - **Build and judge** (`build and judge, 3 rounds: builder`). One version a round, for making something that is shown and judged:
-  a Work part in which the builder makes the version and the others prepare, then a part of turns that the builder opens by showing it
-  and the others judge it. The frames ask for each version's pictures as one row on the Board, headed "Version N", reviewers' numbers
-  as notes beside that row rather than in speech, judgments of about 200 words, and in the last round which version to keep.
-  The builder is the member named, or else the first to join. The starter "Build and judge" is `talk, build and judge, 3 rounds, final by consent`.
-  A part of turns can give its first speaker a frame of its own (`lead`); this step's judging uses it for the builder.
+  a Work part in which the builder makes the version and the others measure, then a part of turns that the builder opens by showing it,
+  without saying yet what it will change, the others judge, and the builder closes by saying which points it takes for the next version.
+  The frames ask for each version's pictures as one row on the Board, headed "Version N", reviewers' numbers as notes beside that row,
+  work reports that say only what was measured (the judgment waits for the judging), judgments of about 200 words, and in the last round
+  which version to keep. The builder is the member named, or else the first to join. The starter "Build and judge" is
+  `talk, build and judge, 3 rounds, take stock, final by consent`, so the room can add versions at take stock if the last is not good enough.
+  A part of turns can give its first speaker a frame of its own (`lead`) and a last turn after everyone (`close`); this step's judging uses both for the builder.
 - **Status.** `status {text}` sets a member's own line of what they are on, up to 120 characters; empty text clears it.
   It writes no message and changes no turn. A read shows it as `members[].doing`, and `members[].working` marks who still owes a report.
   Speaking clears it: a member's turn ends what it said it was on.

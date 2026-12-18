@@ -305,8 +305,9 @@ test('a member\'s turn tells it what others did to its board work since it last 
 });
 
 // Protects: build and judge makes one version a round: a build, then a judging that the builder the
-// format names opens with a frame of its own, and the last judging asks which version to keep.
-test('build and judge runs a build and a judging per version, the named builder opening each judging', () => {
+// format names opens by showing the version and closes, after the judges, by saying what it takes
+// for the next; the last judging asks which version to keep.
+test('build and judge runs a build and a judging per version, the named builder opening and closing each judging', () => {
   const s = drive('build and judge, 2 rounds: b', ['a', 'b', 'c']);
   const turns = [];
   while (s.state().room.status === 'running') {
@@ -317,8 +318,9 @@ test('build and judge runs a build and a judging per version, the named builder 
   }
   assert.deepEqual([...new Set(turns.map((t) => t.title))], ['Version 1: build', 'Version 1: show and judge', 'Version 2: build', 'Version 2: show and judge']);
   const judging = (v) => turns.filter((t) => t.title === `Version ${v}: show and judge`);
-  assert.deepEqual(judging(1).map((t) => t.id), ['b', 'a', 'c'], 'the builder opens each judging');
+  assert.deepEqual(judging(1).map((t) => t.id), ['b', 'a', 'c', 'b'], 'the builder opens and closes each judging');
   assert.match(judging(1)[0].frame, /^You built version 1/);
+  assert.match(judging(1)[3].frame, /^You have heard the judging of version 1/);
   assert.doesNotMatch(judging(1)[1].frame, /which version to keep/);
   assert.match(judging(2)[1].frame, /which version to keep/);
 });
