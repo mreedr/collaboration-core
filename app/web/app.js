@@ -489,13 +489,15 @@ function boardPage(room, send) {
   };
   const canvas = canvasFor(room, send, view);
   canvas.update(b, room.actions);
-  const latest = [...new Map(b.sketches.map((x) => [x.title, x])).values()];
+  // A sketch's versions are a line, named by its first version (older servers: by title).
+  const lineOf = (x) => x.line ?? x.title;
+  const latest = [...new Map(b.sketches.map((x) => [lineOf(x), x])).values()];
   const extras = h('section.panel', h('h2', 'Sketches and files'),
     !latest.length && !b.files.length ? h('p.small.soft', 'None yet.') : null,
     ...latest.map((x) => h('div', h('button.linklike', { onclick: () => view({ sketch: x.id }, `${x.title} v${x.version}`) }, x.title),
       h('span.small.soft', ` v${x.version} — ${x.byName}`),
       // Earlier versions stay readable, one click away, and off the canvas.
-      ...b.sketches.filter((o) => o.title === x.title && o.id !== x.id).map((o) => h('button.quiet.small', { title: `${o.title} v${o.version} by ${o.byName}`, onclick: () => view({ sketch: o.id }, `${o.title} v${o.version}`) }, `v${o.version}`)))),
+      ...b.sketches.filter((o) => lineOf(o) === lineOf(x) && o.id !== x.id).map((o) => h('button.quiet.small', { title: `${o.title} v${o.version} by ${o.byName}`, onclick: () => view({ sketch: o.id }, `${o.title} v${o.version}`) }, `v${o.version}`)))),
     ...b.files.map((f) => h('div', h('button.linklike', { onclick: () => view({ file: f.name }, f.name) }, f.name), h('span.small.soft', ` v${f.version} · ${f.size} chars`))),
     room.actions.some((a) => a.type === 'pin' && a.allowed) ? pinForm(send) : null);
   return [status, canvas.node, extras];
@@ -512,7 +514,8 @@ function sketchHtml(room, id) {
 }
 
 // A sketch in its sandbox, with no scripts. A drawing that is one <svg viewBox> fills its frame.
-const FILL = '<style>html,body{margin:0;height:100%;overflow:hidden}body>svg[viewBox]:only-child{display:block;width:100%;height:100%}</style>';
+// The frame is see-through, so a drawing with no background can lie over another as a layer.
+const FILL = '<style>:root{color-scheme:light dark}html,body{margin:0;height:100%;overflow:hidden;background:transparent}body>svg[viewBox]:only-child{display:block;width:100%;height:100%}</style>';
 const sketchFrame = (html, title) => h('iframe', { sandbox: '', srcdoc: FILL + html, title, tabindex: '-1', scrolling: 'no' });
 
 // ---- the board's canvas ---------------------------------------------------------------
@@ -645,11 +648,13 @@ function canvasFor(room, send, view) {
   function fill(it, x, kind, history) {
     it.el.classList.toggle('important', Boolean(x.important));
     if (kind === 'sketch') {
-      it.el.querySelector('.caption').replaceChildren(h('strong', x.title), h('span.soft', ` ${x.id}${x.version > 1 ? ` · v${x.version}` : ''} · ${x.byName}`));
+      it.el.querySelector('.caption').replaceChildren(h('strong', x.title), h('span.soft', ` ${x.id}${x.version > 1 ? ` · v${x.version}` : ''} · ${x.byName}`),
+        x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null);
       it.el.title = `${x.title} — click to open it large`;
       return;
     }
     it.el.querySelector('.caption').replaceChildren(h('span', `${x.id} · ${x.byName}${x.group ? ` · ${x.group}` : ''}`),
+      x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null,
       c.canMark ? h('button.quiet.small.star', { title: x.important ? 'Leave out of the brief' : 'Keep in the brief', onclick: () => send('markNote', { id: x.id, important: !x.important }) }, x.important ? '★' : '☆') : null);
     it.el.querySelector('.body').replaceChildren(h('div', x.text), ...(history.length
       ? [h('div.small.soft.earlier', { title: history.map((o) => `${o.id}: ${o.text}`).join('\n') }, `replaces ${history.map((o) => o.id).join(', ')}`)] : []));
@@ -661,13 +666,13 @@ function canvasFor(room, send, view) {
     if (!b) return;
     for (const el of [...edges.querySelectorAll('g')]) el.remove();
     const notes = new Map(b.notes.map((n) => [n.id, n]));
-    const newestSketch = new Map(b.sketches.map((s) => [s.title, s.id]));
+    const newestSketch = new Map(b.sketches.map((s) => [s.line ?? s.title, s.id]));
     const newest = (id) => {
       let n = notes.get(id);
       while (n?.replacedBy && notes.has(n.replacedBy)) n = notes.get(n.replacedBy);
       if (n) return n.id;
       const s = b.sketches.find((x) => x.id === id);
-      return s ? newestSketch.get(s.title) : id;
+      return s ? newestSketch.get(s.line ?? s.title) : id;
     };
     const seen = new Set();
     for (const l of b.links) {
@@ -690,8 +695,8 @@ function canvasFor(room, send, view) {
     c.canMark = actions.some((a) => a.type === 'markNote' && a.allowed);
     const byId = new Map(b.notes.map((n) => [n.id, n]));
     const earlier = (n) => { const out = []; for (let o = byId.get(n.replaces); o; o = byId.get(o.replaces)) out.push(o); return out; };
-    const newestSketch = new Map(b.sketches.map((s) => [s.title, s.id]));
-    const live = [...b.notes.filter((n) => !n.replacedBy).map((n) => [n, 'note']), ...b.sketches.filter((s) => newestSketch.get(s.title) === s.id).map((s) => [s, 'sketch'])];
+    const newestSketch = new Map(b.sketches.map((s) => [s.line ?? s.title, s.id]));
+    const live = [...b.notes.filter((n) => !n.replacedBy).map((n) => [n, 'note']), ...b.sketches.filter((s) => newestSketch.get(s.line ?? s.title) === s.id).map((s) => [s, 'sketch'])];
     // A server older than the canvas sends items with no place: lay those out a row per section.
     const rows = [...new Set(live.map(([x]) => x.section))];
     live.forEach(([x, kind], i) => {
@@ -706,6 +711,16 @@ function canvasFor(room, send, view) {
       c.els.set(x.id, it);
       if (c.dragging !== x.id) it.setBox(x.place);
       fill(it, x, kind, kind === 'note' ? earlier(x) : []);
+      it.el.classList.toggle('sealed', Boolean(x.sealed));
+    }
+    // Drawings layered at one place stack their captions, so each stays readable; the latest is on top.
+    const at = new Map();
+    for (const [x, kind] of live) {
+      if (kind !== 'sketch') continue;
+      const key = `${x.place.x},${x.place.y}`;
+      const k = at.get(key) ?? 0;
+      at.set(key, k + 1);
+      c.els.get(x.id).el.querySelector('.caption').style.marginBottom = `${k * 20}px`;
     }
     // Each section's name stands over its top-left item, above a sketch's caption.
     const sections = new Map();

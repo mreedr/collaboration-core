@@ -11,6 +11,7 @@
 
 import { Refusal } from './refusal.mjs';
 import { canRead, nameOf, openers } from './messages.mjs';
+import { canSee } from './canvas.mjs';
 import { due, frameFor, turnOf, deadline } from './turns.mjs';
 import { strip, remainingString } from './engine.mjs';
 import { recap, visitHistory } from './visits.mjs';
@@ -163,12 +164,22 @@ function stateOf(room, who) {
 }
 
 // The Board as an index: notes and links whole (they are short), sketches and pinned
-// files as metadata. Their content comes from content().
-function boardOf(room) {
+// files as metadata. Their content comes from content(). Work still sealed by a blind part is
+// left out for everyone but its author and the host, who see it marked `sealed: true`.
+function boardOf(room, viewer) {
+  const opened = openers(room);
+  const see = (x) => canSee(x, viewer, opened);
+  const shown = (x) => {
+    const { sealed, ...rest } = x;
+    return { ...rest, byName: nameOf(room, x.by), ...(sealed && !opened.has(sealed) && { sealed: true }) };
+  };
+  const notes = room.board.notes.filter(see);
+  const ids = new Set([...notes, ...room.board.sketches.filter(see)].map((x) => x.id));
   return {
-    notes: room.board.notes.map((n) => ({ ...n, byName: nameOf(room, n.by) })),
-    links: room.board.links.map((l) => ({ ...l, byName: nameOf(room, l.by) })),
-    sketches: room.board.sketches.map((s) => ({ ...s, byName: nameOf(room, s.by) })),
+    // A note replaced by one still sealed stands for this viewer as if it were not replaced yet.
+    notes: notes.map((n) => { const out = shown(n); if (n.replacedBy && !ids.has(n.replacedBy)) delete out.replacedBy; return out; }),
+    links: room.board.links.filter((l) => see(l) && ids.has(l.from) && ids.has(l.to)).map(shown),
+    sketches: room.board.sketches.filter(see).map(shown),
     files: room.files.map((f) => ({ ...f, byName: nameOf(room, f.by) })),
   };
 }
@@ -202,7 +213,7 @@ export function read(room, viewer, cursor = 0, { limit = PAGE, actionsFor = allA
 
   const points = deliveryPoints(room, viewer);
   const messages = points.filter((p) => p.at > from && p.at <= end).map((p) => message(room, p.m, p.at, p.opened));
-  const boardChanged = first || room.messages.slice(from, end).some((m) => ['board', 'file'].includes(m.kind))
+  const boardChanged = first || room.messages.slice(from, end).some((m) => ['board', 'file'].includes(m.kind) || m.refs?.length)
     || (Number.isInteger(since) && (room.board.moved ?? 0) > since);
 
   const out = {
@@ -214,7 +225,7 @@ export function read(room, viewer, cursor = 0, { limit = PAGE, actionsFor = allA
     actions: actionsFor(room, viewer),
     messages,
   };
-  if (boardChanged) out.board = boardOf(room);
+  if (boardChanged) out.board = boardOf(room, viewer);
   // The brief comes again whenever what it says may have changed, so an open page sees an accepted result.
   const briefChanged = boardChanged || room.messages.slice(from, end).some((m) => ['decision', 'steer'].includes(m.kind));
   if (briefChanged) out.brief = briefOf(room);
@@ -241,8 +252,9 @@ export function content(room, viewer, ref = {}, { blob = () => undefined } = {})
   };
   if (ref.sketch) {
     const s = room.board.sketches.find((x) => x.id === ref.sketch);
-    if (!s) throw refuse('There is no such sketch.', 404, 'not-found');
-    return structuredClone({ sketch: { ...s, byName: nameOf(room, s.by), html: text(sketchKey(s.id)) } });
+    if (!s || !canSee(s, viewer, openers(room))) throw refuse('There is no such sketch.', 404, 'not-found');
+    const { sealed, ...rest } = s;
+    return structuredClone({ sketch: { ...rest, byName: nameOf(room, s.by), html: text(sketchKey(s.id)) } });
   }
   if (ref.file) {
     const f = room.files.find((x) => x.name === ref.file);

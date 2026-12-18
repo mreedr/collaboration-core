@@ -308,7 +308,9 @@ function reveal(room, events) {
     say(room, 'hub', 'reveal', `All ${ids.length} in. Each of you can read your own; you share them in the next part.`);
     for (const id of ids) say(room, id, 'speech', p.sealed[id], { revealed: true, audience: [id] });
   } else {
-    say(room, 'hub', 'reveal', `All ${ids.length} sealed answer${ids.length === 1 ? '' : 's'} open now.`);
+    // What members put on the board while sealed opens with the answers.
+    const refs = toOpen(room, (m) => m.sealed);
+    say(room, 'hub', 'reveal', `All ${ids.length} sealed answer${ids.length === 1 ? '' : 's'} open now${refs.length ? `, with what was added to the board (${refs.length})` : ''}.`, refs.length ? { refs } : {});
     for (const id of ids) say(room, id, 'speech', p.sealed[id], { revealed: true });
   }
   events.push({ type: 'step.revealed', data: { count: ids.length } });

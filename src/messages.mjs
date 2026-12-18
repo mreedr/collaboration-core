@@ -21,11 +21,13 @@ export function openers(room) {
 // Who may read a message. A message without an audience is for everyone. Group talk is for
 // its group, and the host who listens in, until a later message opens it. A private note
 // (1-2-4-All's part 1) has no group, so nothing ever opens it: its author shares it by speaking.
+// Board work sealed during a blind part is like group talk: its author and the host read it, and
+// everyone once the answers open.
 export const canRead = (msg, id, opened) => !msg.audience || msg.audience.includes(id) ||
-  (Boolean(msg.group) && (id === 'host' || opened.has(msg.n)));
+  (Boolean(msg.group || msg.sealed) && (id === 'host' || opened.has(msg.n)));
 
 // The numbers of the not-yet-opened group talk that `which` selects, for an opening message's refs.
 export function toOpen(room, which) {
   const opened = openers(room);
-  return room.messages.filter((m) => m.audience && m.group && !opened.has(m.n) && which(m)).map((m) => m.n);
+  return room.messages.filter((m) => m.audience && (m.group || m.sealed) && !opened.has(m.n) && which(m)).map((m) => m.n);
 }

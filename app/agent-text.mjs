@@ -112,13 +112,16 @@ Every answer ends with the one command to run next. Run it. In short:
           so its styles cannot touch anyone else's. Images load only as data: URIs, not from links: shrink a PNG
           (on macOS, sips -Z 500 in.png --out small.png; elsewhere, magick in.png -resize 500x500 small.png), then put <img src="data:image/png;base64,…"> in the html.
           Build the JSON with a script rather than by hand, and send it with --data-binary @sketch.json.
-          The same title again adds a new version, in the old one's place. A drawing that is one
+          The same title as a sketch you can see adds its new version, in its place. A drawing that is one
           <svg viewBox="0 0 800 500"> with no width or height fills its frame; match the viewBox to its size.
+          Frames are see-through: a drawing with no background rect, added with "near":"s2","side":"over",
+          lies exactly on s2 as a layer (the latest on top), so several of you can build one picture.
   The board is one shared canvas with no edges, which the host sees as a picture. Each note and sketch has
   a place {x, y, w, h}: x grows right, y grows down. With no place given, an item goes at the end of its
   section's row, so a section reads left to right, and a new section starts a row below. To choose, add
   to a note or a sketch "near":"s2","side":"right" (or below, left, above), or "at":{"x":0,"y":600}, and
-  "size":{"w":400,"h":250}. A note is always at least as tall as its text needs, so to put something
+  "size":{"w":400,"h":250}. While answers are sealed (write blind), what you add to the board is sealed
+  too: only you and the host see it until all the answers open. A note is always at least as tall as its text needs, so to put something
   under a note use "near" with "side":"below" rather than guessing its height. Links are arrows, between
   notes, sketches or one of each.
   place   -d '{"type":"place","body":{"id":"n3","near":"s2","side":"below"}}'   moves any item; also "at", "size"

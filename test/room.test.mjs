@@ -255,3 +255,33 @@ test('a note is never shorter than its text, and a move is told in the conversat
   assert.ok(said.includes('Board · B moved n2 below n1'), said.join(' | '));
   assert.ok(!said.some((t) => t.includes('moved n1')), 'a resize is not told');
 });
+
+// Protects: a blind part keeps what members draw on the Board sealed with their answers, so no one
+// can copy another's drawing before writing their own. The author and the host see it at once; the
+// others cannot see, read, link to or place beside it until the answers open, and then they can.
+// Two members drawing blind under one title keep two drawings, and a drawing can lie over another.
+test('board work during a blind part is sealed with the answers and opens with them', () => {
+  const s = drive('write blind\ntalk', ['a', 'b']);
+  const svg = '<svg viewBox="0 0 800 500"></svg>';
+  s.send('a', 'sketch', { section: 'Maps', title: 'Map', html: svg });
+  s.send('b', 'sketch', { section: 'Maps', title: 'Map', html: svg });
+  const ids = (viewer) => s.read(viewer).board.sketches.map((x) => x.id);
+  assert.deepEqual(ids('a'), ['s1']);
+  assert.deepEqual(ids('b'), ['s2']);
+  assert.deepEqual(ids('host'), ['s1', 's2']);
+  assert.equal(s.read('host').board.sketches[0].sealed, true);
+  assert.ok(!s.read('b').messages.some((m) => m.text.includes('s1')), 'b is not told of s1');
+  refused(() => s.content('b', { sketch: 's1' }), 'not-found');
+  refused(() => s.send('b', 'link', { from: 's2', to: 's1' }), 'not-found');
+  refused(() => s.send('b', 'sketch', { title: 'Roads', html: svg, near: 's1', side: 'over' }), 'not-found');
+
+  s.say('a', 'my map');
+  s.say('b', 'my map');
+  const open = s.read('b').board.sketches;
+  assert.deepEqual(open.map((x) => [x.id, x.title, x.version, x.sealed ?? false]), [['s1', 'Map', 1, false], ['s2', 'Map', 1, false]]);
+  assert.equal(s.content('b', { sketch: 's1' }).sketch.html, svg);
+  s.send('b', 'sketch', { title: 'Roads', html: svg, near: 's1', side: 'over' });
+  const [s1, s3] = ['s1', 's3'].map((id) => s.read('b').board.sketches.find((x) => x.id === id).place);
+  assert.deepEqual(s3, s1, 'a layer lies exactly over the drawing');
+  s.send('b', 'link', { from: 's2', to: 's1', label: 'redraws' });
+});

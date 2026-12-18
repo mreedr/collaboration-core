@@ -30,7 +30,7 @@ const message = obj({
   n: int, from: str, fromName: str, kind: str, text: str, at: num, step: int, part: int,
   scope: { enum: ['all', 'group', 'private', 'opened'] },
   openedIn: int, visit: int, group: int, groupSize: int, version: int, vote: str, refs: list(int),
-  note: str, sketch: str, file: str,
+  note: str, sketch: str, file: str, sealed: bool,
 }, ['n', 'from', 'fromName', 'kind', 'text', 'scope']);
 
 // Every refusal, thrown or attached to an action, carries one of these codes.
@@ -70,9 +70,9 @@ const state = obj({
 const place = obj({ x: int, y: int, w: int, h: int }, ['x', 'y', 'w', 'h']);
 
 const board = obj({
-  notes: list(obj({ id: str, section: str, group: str, text: str, by: str, byName: str, at: num, important: bool, replaces: str, replacedBy: str, place }, ['id', 'section', 'text', 'by', 'byName', 'place'])),
-  links: list(obj({ from: str, to: str, label: str, by: str, byName: str })),
-  sketches: list(obj({ id: str, section: str, title: str, version: int, by: str, byName: str, at: num, size: int, place }, ['id', 'title', 'version', 'by', 'size', 'place'])),
+  notes: list(obj({ id: str, section: str, group: str, text: str, by: str, byName: str, at: num, important: bool, replaces: str, replacedBy: str, place, sealed: bool }, ['id', 'section', 'text', 'by', 'byName', 'place'])),
+  links: list(obj({ from: str, to: str, label: str, by: str, byName: str, sealed: bool }, ['from', 'to', 'label', 'by', 'byName'])),
+  sketches: list(obj({ id: str, line: str, section: str, title: str, version: int, by: str, byName: str, at: num, size: int, place, sealed: bool }, ['id', 'line', 'title', 'version', 'by', 'size', 'place'])),
   files: list(obj({ name: str, by: str, byName: str, at: num, version: int, size: int }, ['name', 'by', 'size'])),
 });
 
