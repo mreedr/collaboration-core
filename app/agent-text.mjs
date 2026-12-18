@@ -106,7 +106,7 @@ Every answer ends with the one command to run next. Run it. In short:
           It answers with the note's id.
           A note never changes, and a note is at most 400 characters: to revise one of yours, add its
           new text with "replaces":"n3", and the board shows only the newest.
-  link    -d '{"type":"link","body":{"from":"n1","to":"n4","label":"leads to"}}'   (notes or sketches; one of the two must be yours)
+  link    -d '{"type":"link","body":{"from":"n1","to":"n4","label":"leads to"}}'   (any two notes or sketches, anyone's)
   sketch  -d '{"type":"sketch","body":{"section":"Drawings","title":"Home screen","html":"<svg …>…</svg>"}}'
           A picture or a screen on the board: HTML up to 60 KB, shown in its own sandboxed frame with no scripts,
           so its styles cannot touch anyone else's. Images load only as data: URIs, not from links: shrink a PNG

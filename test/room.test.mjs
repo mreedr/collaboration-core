@@ -125,15 +125,14 @@ test('a split vote gets one revision, then falls to the host; ties go by first c
   }
 });
 
-// Protects: links stay meaningful; a member cannot link two notes that are neither theirs.
-test('a member links only when one of the two notes is its own', () => {
+// Protects: a member sorting the board can link others' items, and the arrow says who drew it.
+test('a member links any two items it can see, its own or not', () => {
   const s = drive('talk', ['a', 'b']);
   s.send('host', 'note', { section: 'S', text: 'host one' });
-  s.send('host', 'note', { section: 'S', text: 'host two' });
-  s.send('b', 'note', { section: 'S', text: 'b one' });
-  refused(() => s.send('b', 'link', { from: 'n1', to: 'n2' }), 'invalid');
-  s.send('b', 'link', { from: 'n3', to: 'n1', label: 'answers' });
-  assert.equal(s.read('a').board.links.length, 1);
+  s.send('a', 'note', { section: 'S', text: 'a one' });
+  s.send('b', 'link', { from: 'n1', to: 'n2', label: 'answers' });
+  refused(() => s.send('b', 'link', { from: 'n1', to: 'n1' }), 'invalid');
+  assert.deepEqual(s.read('a').board.links.map((l) => [l.from, l.to, l.by]), [['n1', 'n2', 'b']]);
 });
 
 // Protects: a member can revise its own note without the board keeping both as live, and can

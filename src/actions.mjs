@@ -83,8 +83,7 @@ export function actionsFor(room, viewer) {
   const where = ['at', 'near', 'side', 'size'];
   const items = [...room.board.notes, ...room.board.sketches];
   add('note', {}, ['text', 'section', 'group', 'important', 'replaces', ...where]);
-  add('link', {}, ['from', 'to', 'label'], !items.some((x) => viewer === 'host' || x.by === viewer)
-    && blocked('Add a note or a sketch before linking it.'));
+  add('link', {}, ['from', 'to', 'label'], items.length < 2 && blocked('A link joins two items, and the board has fewer.'));
   add('sketch', {}, ['title', 'section', 'html', ...where]);
   add('place', {}, ['id', ...where], !items.length && blocked('There is nothing on the board to place yet.'));
   return list;

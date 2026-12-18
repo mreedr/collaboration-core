@@ -65,6 +65,12 @@ export function boardPage(board, html, { around } = {}) {
     const f = first.get(x.section);
     if (!f || x.place.y < f.place.y || (x.place.y === f.place.y && x.place.x < f.place.x)) first.set(x.section, x);
   }
+  // A section's name shows only while its items sit together, as on the page.
+  for (const name of [...first.keys()]) {
+    const own = items.filter((x) => x.section === name).map((x) => x.place);
+    const b = { x: Math.min(...own.map((p) => p.x)), y: Math.min(...own.map((p) => p.y)), r: Math.max(...own.map((p) => p.x + p.w)), d: Math.max(...own.map((p) => p.y + p.h)) };
+    if (items.some((x) => x.section !== name && x.place.x < b.r && x.place.x + x.place.w > b.x && x.place.y < b.d && x.place.y + x.place.h > b.y)) first.delete(name);
+  }
   const stack = new Map();
   const depth = new Map(sketches.map((s) => {
     const key = `${s.place.x},${s.place.y}`;

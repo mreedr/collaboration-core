@@ -722,12 +722,15 @@ function canvasFor(room, send, view) {
       at.set(key, k + 1);
       c.els.get(x.id).el.querySelector('.caption').style.marginBottom = `${k * 20}px`;
     }
-    // Each section's name stands over its top-left item, above a sketch's caption.
+    // Each section's name stands over its top-left item, above a sketch's caption, while the
+    // section's items sit together. Once they are spread among other items (sorted into clusters,
+    // say), the name would mislabel whatever is top-left, so it is left out.
     const sections = new Map();
     for (const [x, kind] of live) {
       const p = x.place, s = sections.get(x.section)?.p;
       if (!s || p.y < s.y || (p.y === s.y && p.x < s.x)) sections.set(x.section, { p, kind });
     }
+    for (const name of [...sections.keys()]) if (!together(live.map(([x]) => x), name)) sections.delete(name);
     labels.replaceChildren(...[...sections].map(([name, { p, kind }]) => h('div.section-label', { style: `left:${p.x}px;top:${p.y - (kind === 'sketch' ? 38 + 20 * (at.get(`${p.x},${p.y}`) ?? 1) : 34)}px` }, name)));
     empty.hidden = live.length > 0;
     c.node.classList.toggle('placing', c.canPlace);
@@ -736,6 +739,13 @@ function canvasFor(room, send, view) {
   applyCam();
   room.canvas = c;
   return c;
+}
+
+// Whether a section's items sit together: no item of another section lies inside their bounds.
+function together(items, section) {
+  const own = items.filter((x) => x.section === section).map((x) => x.place);
+  const b = { x: Math.min(...own.map((p) => p.x)), y: Math.min(...own.map((p) => p.y)), r: Math.max(...own.map((p) => p.x + p.w)), d: Math.max(...own.map((p) => p.y + p.h)) };
+  return !items.some((x) => x.section !== section && x.place.x < b.r && x.place.x + x.place.w > b.x && x.place.y < b.d && x.place.y + x.place.h > b.y);
 }
 
 // Where the line from the centre of box p towards the centre of box q leaves p.

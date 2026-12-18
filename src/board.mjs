@@ -75,11 +75,9 @@ export function addLink(room, by, { from, to, label }) {
   if (!from || !to) throw new Refusal('Link two items by their ids, such as n1 and s2.', 400);
   visibleItem(room, from, by);
   visibleItem(room, to, by);
-  // Items by everyone share one numbering, so a link needs at least one item of the linker's own.
-  const mine = [...room.board.notes, ...room.board.sketches].filter((x) => x.by === by).map((x) => x.id);
-  if (by !== 'host' && !mine.includes(from) && !mine.includes(to)) {
-    throw new Refusal(`Neither ${from} nor ${to} is yours, so nothing was linked. Yours: ${mine.join(', ') || 'none yet'}; a note or a sketch answers with its id.`, 400);
-  }
+  // Anyone may link any two items it can see, as anyone may move them: sorting others' work is part
+  // of using the board. The arrow keeps who drew it, and the conversation is told.
+  if (from === to) throw new Refusal(`A link joins two different items; ${from} was given twice.`, 400);
   if (room.board.links.some((l) => l.from === from && l.to === to)) throw new Refusal(`${from} → ${to} is already linked.`, 400);
   const link = { from, to, label: (label || '').trim().slice(0, 60), by };
   room.board.links.push(link);
