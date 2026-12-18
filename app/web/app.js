@@ -648,14 +648,14 @@ function canvasFor(room, send, view) {
   function fill(it, x, kind, history) {
     it.el.classList.toggle('important', Boolean(x.important));
     if (kind === 'sketch') {
-      it.el.querySelector('.caption').replaceChildren(h('strong', x.title), h('span.soft', ` ${x.id}${x.version > 1 ? ` · v${x.version}` : ''} · ${x.byName}`),
-        x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null);
+      it.el.querySelector('.caption').replaceChildren(...[h('strong', x.title), h('span.soft', ` ${x.id}${x.version > 1 ? ` · v${x.version}` : ''} · ${x.byName}`),
+        x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null].filter(Boolean));
       it.el.title = `${x.title} — click to open it large`;
       return;
     }
-    it.el.querySelector('.caption').replaceChildren(h('span', `${x.id} · ${x.byName}${x.group ? ` · ${x.group}` : ''}`),
+    it.el.querySelector('.caption').replaceChildren(...[h('span', `${x.id} · ${x.byName}${x.group ? ` · ${x.group}` : ''}`),
       x.sealed ? h('span.tag', { title: 'Sealed until the answers open: only you and its author see it' }, 'sealed') : null,
-      c.canMark ? h('button.quiet.small.star', { title: x.important ? 'Leave out of the brief' : 'Keep in the brief', onclick: () => send('markNote', { id: x.id, important: !x.important }) }, x.important ? '★' : '☆') : null);
+      c.canMark ? h('button.quiet.small.star', { title: x.important ? 'Leave out of the brief' : 'Keep in the brief', onclick: () => send('markNote', { id: x.id, important: !x.important }) }, x.important ? '★' : '☆') : null].filter(Boolean));
     it.el.querySelector('.body').replaceChildren(h('div', x.text), ...(history.length
       ? [h('div.small.soft.earlier', { title: history.map((o) => `${o.id}: ${o.text}`).join('\n') }, `replaces ${history.map((o) => o.id).join(', ')}`)] : []));
   }
@@ -728,7 +728,7 @@ function canvasFor(room, send, view) {
       const p = x.place, s = sections.get(x.section)?.p;
       if (!s || p.y < s.y || (p.y === s.y && p.x < s.x)) sections.set(x.section, { p, kind });
     }
-    labels.replaceChildren(...[...sections].map(([name, { p, kind }]) => h('div.section-label', { style: `left:${p.x}px;top:${p.y - (kind === 'sketch' ? 58 : 34)}px` }, name)));
+    labels.replaceChildren(...[...sections].map(([name, { p, kind }]) => h('div.section-label', { style: `left:${p.x}px;top:${p.y - (kind === 'sketch' ? 38 + 20 * (at.get(`${p.x},${p.y}`) ?? 1) : 34)}px` }, name)));
     empty.hidden = live.length > 0;
     c.node.classList.toggle('placing', c.canPlace);
     requestAnimationFrame(() => { drawLinks(); if (!c.fitted && live.length) c.fitted = fit(); });

@@ -178,8 +178,9 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
         : u.searchParams.has('message') ? { message: Number(u.searchParams.get('message')) }
         : u.searchParams.has('before') ? { history: { before: Number(u.searchParams.get('before')), ...(limit && { limit }) } } : {};
       const got = rooms.content(id, who, ref);
-      // A pinned file comes as itself to an agent reading it as text.
+      // A pinned file or a sketch comes as itself to an agent reading it as text.
       if (ref.file && wantsText(req, u)) return send(res, 200, got.file.text);
+      if (ref.sketch && wantsText(req, u)) return send(res, 200, got.sketch.html);
       return send(res, 200, got);
     }
     const hostOnly = () => { if (who !== 'host') throw new Refusal('Host only.', 403, 'forbidden'); };

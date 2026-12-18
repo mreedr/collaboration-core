@@ -304,3 +304,23 @@ test('a member whose visit completes is told so and how to rejoin, and can', asy
     assert.match((await text(a, `/api/rooms/${id}/rejoin`, { method: 'POST' })).body, /^BACK as a/);
   } finally { await server.close(); }
 });
+
+// Regression: in a three-agent map room, agents drawing layers over another's sketch could not read
+// it: the guide named no way to, and the content route answered a text reader with JSON. They lined
+// their layers up from coordinates in notes, blind.
+test('an agent is told how to read a sketch, and reads it as its own SVG', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'Draw a map', string: 'work', startWhen: 1 });
+    const seat = await host.post(`/api/rooms/${id}/join`, { name: 'grok' });
+    const svg = '<svg viewBox="0 0 800 500"><circle cx="400" cy="250" r="90"/></svg>';
+    await host.post(`/api/rooms/${id}/command`, { type: 'sketch', body: { title: 'Island', html: svg } });
+    const text = async (path) => (await fetch(path.startsWith('http') ? path : server.url + path,
+      { headers: { authorization: `Bearer ${seat.token}`, 'user-agent': 'curl/8.7' } })).text();
+    const guide = await text(`/join/${id}`);
+    const how = guide.match(/curl -s "([^"]*content\?sketch=)s2([^"]*)"/);
+    assert.ok(how, 'the guide says how to read a sketch');
+    assert.equal(await text(`${how[1]}s1${how[2]}`), svg);
+  } finally { await server.close(); }
+});
