@@ -56,7 +56,7 @@ export function boardPage(board, html, { around } = {}) {
     if (!a || !b || a === b || seen.has(`${a.id}>${b.id}`)) continue;
     seen.add(`${a.id}>${b.id}`);
     const p = edgePoint(a.place, b.place), q = edgePoint(b.place, a.place);
-    arrows.push(`<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" marker-end="url(#a)"/>` +
+    arrows.push(`<line class="halo" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/><line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" marker-end="url(#a)"/>` +
       (l.label ? `<text x="${(p.x + q.x) / 2}" y="${(p.y + q.y) / 2 - 6}">${esc(l.label)}</text>` : ''));
   }
 
@@ -84,13 +84,14 @@ export function boardPage(board, html, { around } = {}) {
     const up = x.title === undefined ? 30 : 34 + 20 * (stack.get(`${x.place.x},${x.place.y}`) ?? 1);
     return `<div class="label" style="left:${x.place.x}px;top:${x.place.y - up}px">${esc(name)}</div>`;
   });
-  const cards = notes.map((n) => `<div class="note${n.important ? ' important' : ''}" style="${box(n.place)}"><div class="meta">${esc(n.id)} · ${esc(n.byName)}${n.sealed ? ' · sealed' : ''}</div><div class="text">${esc(n.text)}</div></div>`);
+  const cards = notes.map((n) => n.heading ? `<div class="heading" style="${box(n.place)}">${esc(n.text)}</div>` : `<div class="note${n.important ? ' important' : ''}" style="${box(n.place)}"><div class="meta">${esc(n.id)} · ${esc(n.byName)}${n.sealed ? ' · sealed' : ''}</div><div class="text">${esc(n.text)}</div></div>`);
   const frames = sketches.map((s) => `<div class="sketch" style="${box(s.place)}"><div class="cap" style="margin-bottom:${20 * depth.get(s.id)}px"><b>${esc(s.title)}</b> ${esc(s.id)}${s.version > 1 ? ` · v${s.version}` : ''} · ${esc(s.byName)}${s.sealed ? ' · sealed' : ''}</div><iframe sandbox="" scrolling="no" srcdoc="${esc(FILL + (html(s.id) ?? ''))}"></iframe></div>`);
 
   const page = `<!doctype html><meta charset="utf-8"><style>
 html,body{margin:0;background:#f6f5f1;font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#1d1d1b}
 #board{position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${k}) translate(${-x0}px,${-y0}px)}
-.note,.sketch,.label{position:absolute}
+.note,.sketch,.label,.heading{position:absolute}
+.heading{font-size:22px;font-weight:650;line-height:36px;padding:4px 12px;box-sizing:border-box;overflow:hidden}
 .note{background:#fff;border:1px solid #d9d6ce;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.08);overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column}
 .note.important{border-color:#a1561c}
 .note .meta{font-size:12px;color:#6b6a66;padding:6px 12px 0}
@@ -98,8 +99,8 @@ html,body{margin:0;background:#f6f5f1;font:14px/1.45 ui-sans-serif,system-ui,-ap
 .sketch iframe{width:100%;height:100%;border:0;display:block;outline:1px dashed #d9d6ce;border-radius:6px}
 .sketch .cap{position:absolute;left:0;bottom:100%;padding-bottom:3px;font-size:13px;white-space:nowrap;color:#1d1d1b}
 .label{white-space:nowrap;font-size:15px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#6b6a66}
-svg{position:absolute;left:0;top:0;overflow:visible}
-svg line{stroke:#1f6f66;stroke-width:2}svg path{fill:#1f6f66}
+svg{position:absolute;left:0;top:0;overflow:visible;z-index:2}
+svg line{stroke:#1f6f66;stroke-width:2}svg line.halo{stroke:#f6f5f1;stroke-width:6;opacity:.85}svg path{fill:#1f6f66}
 svg text{fill:#6b6a66;font-size:13px;text-anchor:middle;paint-order:stroke;stroke:#f6f5f1;stroke-width:4px}
 </style><div id="board"><svg width="1" height="1"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>${arrows.join('')}</svg>${labels.join('')}${cards.join('')}${frames.join('')}</div>`;
   return { page, width: Math.ceil(w * k), height: Math.ceil(h * k) };
@@ -131,6 +132,10 @@ export function pictures({ log = () => {} } = {}) {
         // cannot make this server's browser fetch anything. (setContent closes the tab in some Chromes.)
         await tab.route('**/*', (r) => (r.request().url() === PAGE ? r.fulfill({ body: page, contentType: 'text/html; charset=utf-8' }) : r.abort()));
         await tab.goto(PAGE, { waitUntil: 'load' });
+        // Every drawing's frame finished, and painted, before the picture is taken: a whole-board picture
+        // once showed a drawing blank that a close-up showed whole.
+        await Promise.all(tab.frames().map((f) => f.waitForLoadState('load').catch(() => {})));
+        await tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         return await tab.screenshot({ type: 'png' });
       } finally { await tab.close(); }
     },

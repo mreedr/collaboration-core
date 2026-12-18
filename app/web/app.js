@@ -211,7 +211,7 @@ async function roomPage(id, gen, focus = null) {
       deletable(s.room.status, s.members.filter((m) => m.status === 'active').length)
         ? h('button.quiet.small', { onclick: async () => { if (await deleteRoom(id, s.room.name)) location.hash = '#/'; } }, 'Delete room') : null),
     s.room.topic && s.room.topic !== s.room.name ? topicBlock(id, s.room.topic) : null));
-    const notes = room.board?.notes.filter((n) => !n.replacedBy && !n.removed).length ?? 0;
+    const notes = room.board?.notes.filter((n) => !n.replacedBy && !n.removed && !n.heading).length ?? 0;
     tabs.replaceChildren(
       h(`button.tab${room.tab === 'talk' ? '.on' : ''}`, { onclick: () => setTab('talk') }, 'Conversation'),
       h(`button.tab${room.tab === 'board' ? '.on' : ''}`, { onclick: () => setTab('board') }, `Board${notes ? ` · ${notes}` : ''}`));
@@ -662,6 +662,7 @@ function canvasFor(room, send, view) {
 
   function fill(it, x, kind, history) {
     it.el.classList.toggle('important', Boolean(x.important));
+    it.el.classList.toggle('heading', Boolean(x.heading));
     if (kind === 'sketch') {
       it.el.querySelector('.caption').replaceChildren(...[h('strong', x.title), h('span.soft', ` ${x.id}${x.version > 1 ? ` · v${x.version}` : ''} · ${x.byName}`),
         x.sealed ? h('span.tag', { title: 'Not open to the room yet: its author, their pair or group, and the host see it' }, 'sealed') : null, removeButton(x)].filter(Boolean));
@@ -720,6 +721,8 @@ function canvasFor(room, send, view) {
       const [p, q] = [from.box(), to.box()];
       const a = edgePoint(p, q), z = edgePoint(q, p);
       const g = svgEl('g');
+      // Arrows are drawn over the cards, each on a pale outline, so one that crosses a card can still be followed.
+      g.append(svgEl('line', { x1: a.x, y1: a.y, x2: z.x, y2: z.y, class: 'halo' }));
       g.append(svgEl('line', { x1: a.x, y1: a.y, x2: z.x, y2: z.y, 'marker-end': 'url(#arrow)' }));
       if (l.label) { const t = svgEl('text', { x: (a.x + z.x) / 2, y: (a.y + z.y) / 2 - 6, 'text-anchor': 'middle' }); t.textContent = l.label; g.append(t); }
       edges.append(g);

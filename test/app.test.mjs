@@ -242,6 +242,25 @@ test('a browser signed in to two secure servers on one machine stays the host on
   } finally { await one.close(); await two.close(); }
 });
 
+// Protects: a lasting --secure server keeps the host signed in across restarts, and a new link
+// can still be asked for, which retires the old one.
+test('a host key kept in a file outlasts a restart until a new link is asked for', async () => {
+  const { db, done } = tmp();
+  const hostFile = `${db}.host`;
+  const signsIn = async (server, link) => (await fetch(link.replace(/:\d+\//, `:${server.port}/`), { redirect: 'manual' })).status === 303;
+  let server = await startServer({ db, port: 0, secure: true, hostFile });
+  try {
+    const first = server.signIn;
+    await server.close();
+    server = await startServer({ db, port: 0, secure: true, hostFile });
+    assert.ok(await signsIn(server, first), 'the same link signs in after a restart');
+    await server.close();
+    server = await startServer({ db, port: 0, secure: true, hostFile, newHostLink: true });
+    assert.equal(await signsIn(server, first), false, 'a new link retires the old one');
+    assert.ok(await signsIn(server, server.signIn));
+  } finally { await server.close(); done(); }
+});
+
 // Regression: a command whose token file was missing sent "Bearer " with nothing after it, and an
 // open server took it for the host, so an agent could act as the host without knowing it.
 test('an empty token is refused, not taken for the host', async () => {

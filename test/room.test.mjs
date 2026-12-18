@@ -284,6 +284,19 @@ test('a removed item leaves the board but is kept, and restore puts it back wher
   refused(() => s.send('a', 'restore', { id: 'n1' }), 'invalid');
 });
 
+// Protects: a heading names a part of the board: it is short, takes a heading's shape and keeps it
+// when revised.
+test('a heading is a short note shaped as a heading, and stays one when revised', () => {
+  const s = drive('talk', ['a']);
+  s.send('a', 'note', { section: 'Stages', text: '2 · In pairs', heading: true });
+  s.send('a', 'note', { section: 'Stages', text: 'An idea' });
+  refused(() => s.send('a', 'note', { text: 'x'.repeat(121), heading: true }), 'invalid');
+  s.send('a', 'note', { text: '2 · In pairs, merged', replaces: 'n1' });
+  const [h1, , h3] = s.read('a').board.notes;
+  assert.equal(h3.heading, true, 'a revised heading stays a heading');
+  assert.ok(h1.place.h < 100 && h1.place.w < 400, 'sized as one line of large text, not a card');
+});
+
 // Protects: an item placed under a note never covers its text, however short a size the note was
 // given, and a move shows in the conversation so the room's history says where a card went.
 test('a note is never shorter than its text, and a move is told in the conversation', () => {

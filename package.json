@@ -1,6 +1,6 @@
 {
   "name": "collaboration-core",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "The portable rules of a collaboration room: who speaks, who sees what, how a group plans and decides. Pure, synchronous, no dependencies. app/ is one server and page built on it.",
   "type": "module",
   "exports": {

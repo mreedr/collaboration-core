@@ -6,6 +6,9 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { STEPS, STARTERS, Refusal } from '../src/index.mjs';
 import { openStore, secret } from './store.mjs';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const readKey = (file) => { try { return readFileSync(file, 'utf8').trim().match(/^host_[\w-]+$/)?.[0] ?? null; } catch { return null; } };
 import { roomService } from './rooms.mjs';
 import { agentText, invitation, hostGuide, tokenFile } from './agent-text.mjs';
 import { boardPage, pictures } from './picture.mjs';
@@ -18,7 +21,9 @@ const LIMIT = 256 * 1024;
 // now: the clock, for tests.
 // onChange hears of every change to every room, after it is stored (see roomService).
 // The returned host API lets the same process open rooms, act as host and read them.
-export async function startServer({ db = ':memory:', port = 4450, secure = false, tailnet = null, log = () => {}, now, onChange = null } = {}) {
+// hostFile: a file to keep the host's sign-in key in, so a --secure server that restarts keeps its
+// sign-in link and the host stays signed in; without it, or with newHostLink, each start makes a new one.
+export async function startServer({ db = ':memory:', port = 4450, secure = false, tailnet = null, log = () => {}, now, onChange = null, hostFile = null, newHostLink = false } = {}) {
   const host = '127.0.0.1';
   const store = openStore(db);
   const rooms = roomService({ store, onChange, log, ...(now && { now }) });
@@ -262,10 +267,14 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
   url = `http://${tailnet ? tailnet.names?.[0] ?? tailnet.ip : host}:${actual}`;
   allowed = new Set([host, 'localhost', ...(tailnet ? [tailnet.ip, ...(tailnet.names ?? [])] : [])].map((h) => `${h}:${actual}`));
   let signIn = null;
-  // Each start retires the sign-in links of earlier ones.
+  // Each start retires the sign-in links of earlier ones, unless the host's key is kept in hostFile.
   store.clearHosts();
   if (secure) {
-    const t = secret('host');
+    let t = !newHostLink && hostFile ? readKey(hostFile) : null;
+    if (!t) {
+      t = secret('host');
+      if (hostFile) writeFileSync(hostFile, t, { mode: 0o600 });
+    }
     store.addHost(t);
     signIn = `${url}/login/${t}`;
   }

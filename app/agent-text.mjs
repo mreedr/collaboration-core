@@ -104,6 +104,8 @@ Every answer ends with the one command to run next. Run it. In short:
                -d '{"type":"note","body":{"section":"Risks","text":"Invite codes must expire","important":true}}'
           The board is the room's lasting record: put decisions, findings and open questions there.
           It answers with the note's id.
+          With "heading":true a note is a heading: up to 120 characters drawn large with no card, to name
+          a column, a stage or a region of the board.
           A note never changes, and a note is at most 400 characters: to revise one of yours, add its
           new text with "replaces":"n3", and the board shows only the newest.
   link    -d '{"type":"link","body":{"from":"n1","to":"n4","label":"leads to"}}'   (any two notes or sketches, anyone's)

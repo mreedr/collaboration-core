@@ -17,7 +17,11 @@ const SIDES = ['right', 'below', 'left', 'above', 'over'];
 // because words wrap early, and a note is never shorter: a size given for one can only make it taller,
 // so an item placed below it never covers its text.
 const noteHeight = (text, w) => 52 + 20 * Math.ceil((1.2 * text.length) / Math.max(8, Math.floor((w - 24) / 7.5)));
-const fitText = (item, s) => (item.text === undefined ? s : { ...s, h: Math.max(s.h, noteHeight(item.text, s.w)) });
+// A heading is a note drawn as large text with no card, to name a column, a stage or a region.
+const headingHeight = (text, w) => 12 + 36 * Math.ceil((13 * text.length) / Math.max(40, w - 24));
+const headingWidth = (text) => Math.min(900, Math.max(160, 13 * text.length + 24));
+const heightOf = (item, w) => (item.heading ? headingHeight(item.text, w) : noteHeight(item.text, w));
+const fitText = (item, s) => (item.text === undefined ? s : { ...s, h: Math.max(s.h, heightOf(item, s.w)) });
 
 // Notes that were not replaced, and the newest sketch of each line of versions, less what was removed.
 export function liveItems(board) {
@@ -120,7 +124,7 @@ function resolve(board, item, { at, near, side, size }, defaults, before, see = 
 // it follows, whose place it takes unless told otherwise.
 export function placeNew(board, item, body, before = null, see) {
   const defaults = item.text !== undefined
-    ? (() => { const w = before?.place?.w ?? NOTE_W; return { w, h: noteHeight(item.text, w) }; })()
+    ? (() => { const w = before?.place?.w ?? (item.heading ? headingWidth(item.text) : NOTE_W); return { w, h: heightOf(item, w) }; })()
     : { w: before?.place?.w ?? SKETCH.w, h: before?.place?.h ?? SKETCH.h };
   item.place = resolve(board, item, body, defaults, before, see);
 }

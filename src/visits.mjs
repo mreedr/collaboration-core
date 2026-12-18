@@ -86,7 +86,7 @@ export function recap(room) {
   const gone = new Set(room.board.sketches.filter((s) => s.removed).map((s) => s.line));
   for (const s of room.board.sketches) if (s.line && !s.removed && room.board.sketches.findLast((x) => x.line === s.line) === s) gone.delete(s.line);
   const important = room.board.notes.filter((n) => n.important && !n.removed);
-  const notes = room.board.notes.filter((n) => !n.important && !n.removed).slice(-5);
+  const notes = room.board.notes.filter((n) => !n.important && !n.removed && !n.heading).slice(-5);
   const sketches = room.board.sketches.filter((s) => !gone.has(s.line)).slice(-3).map(({ id, title, version }) => ({ id, title, version }));
   const latest = room.messages.findLast((m) => m.kind === 'decision');
   const lastVisit = room.messages.findLast((m) => m.completedVisit);

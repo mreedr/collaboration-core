@@ -82,7 +82,7 @@ export function actionsFor(room, viewer) {
   }
   const where = ['at', 'near', 'side', 'size'];
   const items = [...room.board.notes, ...room.board.sketches];
-  add('note', {}, ['text', 'section', 'group', 'important', 'replaces', ...where]);
+  add('note', {}, ['text', 'section', 'group', 'important', 'heading', 'replaces', ...where]);
   add('link', {}, ['from', 'to', 'label'], items.length < 2 && blocked('A link joins two items, and the board has fewer.'));
   add('sketch', {}, ['title', 'section', 'html', ...where]);
   add('place', {}, ['id', ...where], !items.length && blocked('There is nothing on the board to place yet.'));
@@ -109,7 +109,7 @@ function validateInputs(type, body) {
   for (const key of ['text', 'note', 'html', 'title', 'section', 'group', 'name', 'label', 'reason', 'string', 'question', 'vote', 'replaces', 'near', 'side']) {
     if (body[key] !== undefined && typeof body[key] !== 'string') invalid('Expected text for ' + key + '.');
   }
-  for (const key of ['required', 'opening', 'important']) {
+  for (const key of ['required', 'opening', 'important', 'heading']) {
     if (body[key] !== undefined && typeof body[key] !== 'boolean') invalid('Expected true or false for ' + key + '.');
   }
 }
