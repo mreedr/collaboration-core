@@ -286,6 +286,7 @@ function leftPanel(room, send) {
     h('ul.members', ...people.map((m) => h('li',
       h('div.row', h(`span.dot${m.working ? '.working' : due.has(m.id) ? '.due' : ''}`, { title: m.working ? 'working' : due.has(m.id) ? 'due' : '' }), h('strong', m.name),
         m.client ? h('span.small.soft', m.client) : null,
+        disconnect ? h('button.quiet.small', { title: `A new token for ${m.name}, when it lost its own`, onclick: () => reseat(room.id, m) }, 'New token') : null,
         disconnect ? h('button.quiet.small', { title: `Disconnect ${m.name}`, onclick: () => confirm(`Disconnect ${m.name}?`) && send('disconnect', { member: m.id }) }, '✕') : null),
       m.doing ? h('div.doing', m.doing) : null,
       seenLine(room.presence?.members.find((p) => p.member === m.id)))),
@@ -396,6 +397,17 @@ function rightPanel(room, send) {
   }
 
   return out;
+}
+
+// The host gives a member that lost its token a new one, and passes on what the server says to tell it.
+async function reseat(id, m) {
+  if (!confirm(`Give ${m.name} a new token? Its old one stops working.`)) return;
+  try {
+    const { tell } = await api(`/api/rooms/${id}/reseat`, { method: 'POST', body: { member: m.id } });
+    // A prompt box loses the line breaks, so the words go to the clipboard and are shown whole.
+    await navigator.clipboard?.writeText(tell).catch(() => {});
+    alert(`Copied. Give this to ${m.name}:\n\n${tell}`);
+  } catch (e) { alert(e.message); }
 }
 
 const CONTROL = {

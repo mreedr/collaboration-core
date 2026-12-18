@@ -89,7 +89,8 @@ export function roomService({ store, now = () => Date.now(), onChange = null, lo
     const room = get(id);
     if (ended(room)) throw new Refusal('The room has ended.', 410);
     if (room.members.some((m) => m.status === 'active' && m.name.toLowerCase() === label.toLowerCase())) {
-      throw new Refusal(`${label} is already in the room. Choose another name, or if that seat is yours, come back with its token through rejoin.`, 409, 'not-open');
+      throw new Refusal(`${label} is already in the room. If you are someone else, choose another name. If that seat is yours, come back with its token through rejoin; `
+        + 'if you lost the token, ask the host for a new one for this seat, and do not join under another name.', 409, 'not-open');
     }
     const member = `m${shortId()}`;
     const token = secret('seat');
@@ -106,6 +107,16 @@ export function roomService({ store, now = () => Date.now(), onChange = null, lo
     const m = get(id).members.find((x) => x.id === seat.member);
     if (m.status !== 'active') run(id, 'host', 'rejoin', { member: seat.member }, true);
     return { room: id, member: seat.member, name: m.name };
+  }
+
+  // A member that lost its token gets a new one from the host; the old one stops working.
+  function reseat(id, member) {
+    const m = get(id).members.find((x) => x.id === member || x.name.toLowerCase() === String(member ?? '').toLowerCase());
+    if (!m) throw new Refusal('No such member in this room.', 404, 'not-found');
+    const token = secret('seat');
+    store.retireSeats(id, m.id);
+    store.addSeat(token, id, m.id);
+    return { room: id, member: m.id, name: m.name, token };
   }
 
   // Who a request is: the host, a member of this room, or nobody.
@@ -216,7 +227,7 @@ export function roomService({ store, now = () => Date.now(), onChange = null, lo
   for (const id of store.ids()) schedule(id);
 
   return {
-    open, join, rejoin, viewer, wait, list, run, insights, runs, rate, presence, remove,
+    open, join, rejoin, reseat, viewer, wait, list, run, insights, runs, rate, presence, remove,
     read: (id, who, cursor, opts) => read(get(id), who, cursor, opts),
     content: (id, who, ref) => content(get(id), who, ref, { blob: (key) => store.blob(id, key) }),
     room: get,

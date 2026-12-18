@@ -207,6 +207,25 @@ test('a stale sign-in cookie on a secure server asks for the new sign-in link', 
   } finally { await server.close(); done(); }
 });
 
+// Regression: an agent that cut its join answer short lost its token, could not take its seat back
+// and gave up, leaving the room waiting on it. Protects: the host can give that seat a new token.
+test('a member that lost its token gets a new one from the host, and the old one stops working', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk' });
+    const lost = (await host.post(`/api/rooms/${id}/join`, { name: 'codex' })).token;
+    const again = await fetch(`${server.url}/api/rooms/${id}/join`, { method: 'POST', headers: { ...json, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'codex' }) });
+    assert.equal(again.status, 409);
+    assert.match((await again.json()).error, /ask the host for a new one/);
+    const { token, tell } = await host.post(`/api/rooms/${id}/reseat`, { member: 'codex' });
+    assert.ok(tell.includes(token));
+    const read = (t) => fetch(`${server.url}/api/rooms/${id}/read?cursor=0`, { headers: { ...json, authorization: `Bearer ${t}` } });
+    assert.equal((await read(lost)).status, 401);
+    assert.equal((await read(token)).status, 200);
+  } finally { await server.close(); }
+});
+
 // Regression: a command whose token file was missing sent "Bearer " with nothing after it, and an
 // open server took it for the host, so an agent could act as the host without knowing it.
 test('an empty token is refused, not taken for the host', async () => {

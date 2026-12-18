@@ -127,7 +127,8 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       if (u.searchParams.get('as') === 'json' || (req.headers.accept ?? '').includes('application/json')) return send(res, 200, seat);
       const out = rooms.read(id, seat.member, 0);
       const file = tokenFile(id, seat.name);
-      return send(res, 200, `JOINED as ${seat.name}. Save your token in a file now. Each command runs in a new shell, so a variable does not last:\n`
+      // The token comes first, so an agent that keeps only the start of this answer still has it.
+      return send(res, 200, `JOINED as ${seat.name}. Your token: ${seat.token}\nSave it in a file now; each command runs in a new shell, so a variable does not last:\n`
         + `  (umask 077; printf %s '${seat.token}' > ${file})\nEvery command below reads it from that file. If you lose your session, rejoin with it; never join a second time.\n\n`
         + agentText(out, { url, room: id, tokenFile: file }));
     }
@@ -206,6 +207,16 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
 
     if (!post) throw new Refusal('Not found.', 404);
     if (verb === 'rate') { hostOnly(); return send(res, 200, rooms.rate(id, await body(req))); }
+    // A new token for a member that lost its own, with what to tell that member.
+    if (verb === 'reseat') {
+      hostOnly();
+      const seat = rooms.reseat(id, (await body(req)).member);
+      const file = tokenFile(id, seat.name);
+      const tell = `Your seat as ${seat.name} in room ${id} has a new token; the old one no longer works. Save it, then come back to your seat:\n`
+        + `  (umask 077; printf %s '${seat.token}' > ${file})\n`
+        + `  curl -s -X POST ${url}/api/rooms/${id}/rejoin -H "authorization: Bearer $(cat ${file})"\n`;
+      return send(res, 200, wantsText(req, u) ? tell : { ...seat, tell });
+    }
     if (verb === 'delete') { hostOnly(); rooms.remove(id); return send(res, 200, wantsText(req, u) ? `Deleted ${id}.\n` : { ok: true }); }
     // An agent's speak and status take plain text; everything else is a strict command.
     if (verb === 'speak') {
