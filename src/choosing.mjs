@@ -31,6 +31,9 @@ export function choiceFrame(p, custom) {
     'Use speak for this turn. Give 1 to 5 steps, one per line, then a last line starting with "Why: " explaining your choice. No bullets or code fences. Save the actual work for the chosen steps.',
     'A step of turns can name who speaks first, by name, as in "talk, 3 rounds: critic, planner"; members it leaves out follow in the order they joined.',
     'Choose from these steps. A final by consent needs the host to accept the draft. You may omit it.',
+    'Many of these steps are structures, each made for a kind of work: say what to stop (TRIZ), help each member with their own problem (Troika Consulting), '
+      + 'hold tensions rather than solve them (Wicked Questions), hear everyone before the loudest (1-2-4-All), find meaning without words (Drawing Together). '
+      + 'Weigh them against the plain steps (talk, build, critique) for this topic, and in your Why: line name the structure that fits it best and say why you used it or did not.',
     menu(custom),
     'Your proposal stays private until everyone replies.',
   ].join('\n');
