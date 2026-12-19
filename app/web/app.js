@@ -288,7 +288,7 @@ const KIND = { draft: 'draft', report: 'report', candidate: 'format', format: 'f
 
 function messageNode(m) {
   if (m.from === 'hub') return h(`div.divider.${m.kind === 'step' ? 'step' : 'hub'}`, { id: `m${m.n}` }, m.text);
-  const scope = m.scope === 'opened' ? h('span.tag.opened', 'group talk, now open') : m.scope === 'group' ? h('span.tag.group', `group ${m.group}`) : m.scope === 'private' ? h('span.tag', 'private') : null;
+  const scope = m.scope === 'opened' ? h('span.tag.opened', 'group talk, now open') : m.scope === 'group' ? h('span.tag.group', `group ${m.group}`) : m.scope === 'private' ? h('span.tag', 'private') : m.scope === 'session' ? h('span.tag', 'desk session') : null;
   const kind = KIND[m.kind] ? h('span.tag', m.kind === 'draft' && m.version ? `draft v${m.version}` : KIND[m.kind]) : null;
   return h(`div.msg.${m.kind}.${m.scope}${m.from === 'host' ? '.host' : ''}`, { id: `m${m.n}` },
     h('div', h('span.who', m.fromName), kind, scope, h('span.meta', `#${m.n} · ${when(m.at)}`)),

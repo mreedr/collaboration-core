@@ -17,6 +17,7 @@
 //    carried them as from and to, and so showed the link's first item as its sender.
 // 7: the desk step: you.place is a member's place in the desk's queue (from 1), or null; a desk
 //    session's talk is scope private, for the two in it and the host.
+// 8: you.place is 0 while the member is at the desk; a desk session's talk is scope session.
 
 import { READ_VERSION } from './read.mjs';
 
@@ -33,7 +34,7 @@ const progress = nullable(obj({ done: int, total: nullable(int), unit: { enum: [
 
 const message = obj({
   n: int, from: str, fromName: str, kind: str, text: str, at: num, step: int, part: int,
-  scope: { enum: ['all', 'group', 'private', 'opened'] },
+  scope: { enum: ['all', 'group', 'private', 'opened', 'session'] },
   openedIn: int, visit: int, group: int, groupSize: int, version: int, vote: str, refs: list(int),
   note: str, sketch: str, file: str, sealed: bool, by: str, ends: list(str),
 }, ['n', 'from', 'fromName', 'kind', 'text', 'scope']);

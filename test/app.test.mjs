@@ -586,11 +586,12 @@ test('a desk serves one at a time, keeps the queue, and pauses while its produce
     const bo = await seat('bo');
     assert.ok((await read(ann)).state.you.turn, 'ann, first to come, is at the desk');
     assert.equal((await read(bo)).state.you.place, 1, 'bo waits, first in the queue');
+    assert.equal((await read(ann)).state.you.place, 0, 'ann is at the desk');
 
     await say(ann, 'A side view, please.');
     await say(grok, 'Here: side.png');
     assert.ok(!(await read(bo)).messages.some((m) => /side/.test(m.text)), 'bo cannot read ann\'s session');
-    assert.ok((await host.get(`/api/rooms/${id}/read?limit=1000`)).messages.some((m) => m.text === 'Here: side.png'), 'the host listens in');
+    assert.equal((await host.get(`/api/rooms/${id}/read?limit=1000`)).messages.find((m) => m.text === 'Here: side.png')?.scope, 'session', 'the host listens in, and sees it is a session');
 
     const done = await say(ann, 'Thanks.\nDone');
     assert.ok(done.away, 'ann is told its session is over');

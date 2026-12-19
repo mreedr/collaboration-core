@@ -139,7 +139,7 @@ export function checkCommand(room, actor, type, body, strict) {
   const action = candidates.find((a) => Object.entries(a.target).every(([k, v]) => body[k] === v));
   if (field === 'turn' && action?.code === 'paused') throw new Refusal(action.reason, 409, 'paused');
   if (field === 'turn' && (!action || !action.allowed)) {
-    throw new Refusal('Turn ' + body.turn + ' has passed, so your reply was not posted. ' + due(room).why, 409, 'stale-turn');
+    throw new Refusal('Turn ' + body.turn + ' has passed, so your reply was not posted. Read the room for what came since; when it is your turn, post with the turn id the read gives you then. ' + due(room).why, 409, 'stale-turn');
   }
   if (field === 'draft' && (!action || !action.allowed)) {
     throw new Refusal('That draft is no longer awaiting a decision. Refresh before deciding.', 409, 'stale-draft');

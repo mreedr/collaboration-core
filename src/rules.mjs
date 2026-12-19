@@ -51,7 +51,7 @@ export function desk({ members, state, action, member, text, producer }) {
   const name = (id) => members.find((m) => m.id === id)?.name;
   const turns = !s.floor || !here(s.floor) ? []
     : s.floor === pid ? [{ member: pid, frame: `${name(s.consumer)} is at the desk. Make what it asks for, as the topic says; write files where the topic says and give their paths in your reply, and add each to the Board's Catalogue section with what it is, its path and who asked. If you cannot fill the request, say why and end with a line "Close".` }]
-    : [{ member: s.consumer, frame: `You are at the desk with ${name(pid)}. Before you ask, read the Board's Catalogue: what you need may exist already. Ask for what you need, answer its questions and check what it delivers. When you are satisfied, end your turn with a line "Done" to free the desk for the next one.` }];
+    : [{ member: s.consumer, frame: `You are at the desk with ${name(pid)}. Before you ask, read the Board's Catalogue: what you need may exist already, and if a piece nearly fits, ask for what it lacks, naming the piece. Ask for what you need, answer its questions and check what it delivers. When you are satisfied, end your turn with a line "Done" to free the desk for the next one.` }];
   return { state: s, turns };
 }
 

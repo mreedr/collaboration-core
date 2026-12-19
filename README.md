@@ -234,7 +234,7 @@ The `desk` step serves: one member, the producer, serves the others one at a tim
 
 - The consumer at the desk and the producer take turns. A session's talk is for the two of them and the host; what the producer makes goes on the Board, in a Catalogue section, for everyone, so a consumer can look before it asks.
 - The consumer ends its session with a last line `Done`; the producer can end one it cannot fill with a last line `Close`; with `turnMinutes` set, the turn timer releases a consumer that goes silent, but never hurries the producer. A released consumer's seat is finished, like the end of a visit: it rejoins to queue again, at the back.
-- A waiting member's read carries `you.place`, its place in the queue from 1.
+- A member's read carries `you.place`: 0 while it is at the desk, its place in the queue from 1 while it waits, or null. A session's messages have scope `session`.
 - If the producer leaves, the desk pauses and everyone keeps their place; it opens again when the producer comes back.
 
 For a new speaking rule, bind a trusted synchronous function when starting your application.

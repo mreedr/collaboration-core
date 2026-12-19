@@ -18,7 +18,7 @@ import { recap, visitHistory } from './visits.mjs';
 import { actionsFor as allActions } from './actions.mjs';
 import { sketchKey, fileKey } from './snapshot.mjs';
 
-export const READ_VERSION = 7;
+export const READ_VERSION = 8;
 const PAGE = 50;
 
 const refuse = (message, status, code) => new Refusal(message, status, code);
@@ -47,7 +47,7 @@ function deliveryPoints(room, viewer) {
   return points.sort((a, b) => a.at - b.at || a.m.n - b.m.n);
 }
 
-const scopeOf = (m, opened) => (!m.audience ? 'all' : opened ? 'opened' : m.group ? 'group' : 'private');
+const scopeOf = (m, opened) => (!m.audience ? 'all' : opened ? 'opened' : m.group ? 'group' : m.desk ? 'session' : 'private');
 
 function message(room, m, at, opened = false) {
   const { audience, desk, ...rest } = m;
@@ -77,6 +77,7 @@ function progressOf(room) {
 // A member's place in a desk's queue, from 1, or null when it is not waiting at a desk.
 function placeOf(room, id) {
   const q = room.part?.rule === 'desk' ? room.part.state?.queue ?? [] : [];
+  if (room.part?.rule === 'desk' && room.part.state?.consumer === id) return 0;
   const k = q.indexOf(id);
   return k < 0 ? null : k + 1;
 }

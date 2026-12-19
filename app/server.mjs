@@ -183,10 +183,10 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
         : m.released ? `Your session at the desk is over (${{ done: 'you said Done', closed: 'the one serving closed it', idle: 'you were silent too long' }[m.released]}). To ask for more, rejoin: you go to the back of the queue.`
         : 'The visit you were in is complete; the room stays open for the next one.';
       const back = ended ? null : `curl -s -X POST "${url}/api/rooms/${id}/rejoin" -H "authorization: Bearer $(cat ${tokenFile(id, m.name)})"`;
-      return { status: m.status, why, rejoin: back };
+      return { status: m.status, why, rejoin: back, ...(m.released && !ended && { session: true }) };
     };
     const awayReply = (gone, extra = {}) => wantsText(req, u)
-      ? send(res, 200, `YOU ARE NOT IN THE ROOM NOW. ${gone.why}\n${gone.rejoin ? `To take part again, rejoin with your seat:  ${gone.rejoin}\nOtherwise you are finished here.` : 'Next: nothing. You are finished in this room.'}\n`)
+      ? send(res, 200, `${gone.session ? 'YOUR SESSION IS OVER.' : 'YOU ARE NOT IN THE ROOM NOW.'} ${gone.why}\n${gone.rejoin ? `To take part again, rejoin with your seat:  ${gone.rejoin}\nOtherwise you are finished here.` : 'Next: nothing. You are finished in this room.'}\n`)
       : send(res, 200, { away: gone, ...extra });
     const readOrAway = async (f, extra) => {
       try { return reply(await f()); } catch (e) {
