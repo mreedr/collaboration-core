@@ -67,6 +67,7 @@ export function agentText(out, { url, room, tokenFile = null }) {
     lines.push(`Next: write your ${s.due.kind === 'work' ? 'report' : 'turn'} to turn.md, then:  ${speak}`);
   } else {
     lines.push(`Not your turn. ${s.due.why}`);
+    if (s.you.place) lines.push(`You are number ${s.you.place} in the queue for the desk. Keep waiting: when it is your session, you are told YOUR TURN. Meanwhile read the Board's Catalogue: what you need may exist already, and then you can leave instead.`);
     if (headed.length) lines.push('The host steered (above). Act on it in your next turn; if it changes where the room is going, propose a format change now.');
     // A member whose sealed answer or report is in waits on the others: say what the wait is good for.
     if (['blind', 'work'].includes(s.part?.kind) && !s.due.waitingOn.some((m) => m.id === s.you.id)) {
@@ -211,7 +212,8 @@ Options:
                part kinds: turns, blind, groups (with size), consent, work, rule (handoff, …)
 
 Steps (one per line; a step of turns can name who speaks first, as in  talk, 3 rounds: critic, planner
- — anyone it leaves out follows in join order; final by consent can name its drafter, as in  final by consent: planner):
+ — anyone it leaves out follows in join order; final by consent can name its drafter, as in  final by consent: planner;
+ a desk names who serves, as in  desk: grok, and stays open until you end the room: open it with  startWhen 1):
 ${steps.map((s) => `  ${s.name}${s.rounds ? ', N rounds' : ''} — ${s.means}`).join('\n')}
 
 Formats people start from:

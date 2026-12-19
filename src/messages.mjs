@@ -23,7 +23,7 @@ export function openers(room) {
 // (1-2-4-All's part 1) has no group, so nothing ever opens it: its author shares it by speaking.
 // Board work sealed during a blind part is like group talk: its author and the host read it, and
 // everyone once the answers open.
-export const canRead = (msg, id, opened) => !msg.audience || msg.audience.includes(id) ||
+export const canRead = (msg, id, opened) => !msg.audience || msg.audience.includes(id) || (msg.desk && id === 'host') ||
   (Boolean(msg.group || msg.sealed) && (id === 'host' || opened.has(msg.n)));
 
 // The numbers of the not-yet-opened group talk that `which` selects, for an opening message's refs.

@@ -567,3 +567,61 @@ test('a refused command names the fields it takes', async () => {
       (e) => /string/.test(e.message) && /reason/.test(e.message));
   } finally { await server.close(); }
 });
+
+// Protects: a desk serves one consumer at a time in the order they came; each session is for the
+// pair (and the host); "Done" frees the desk for the next; the producer leaving pauses it with the
+// queue kept, and its coming back opens it again.
+test('a desk serves one at a time, keeps the queue, and pauses while its producer is away', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'Reference pictures on request', string: 'desk: grok', startWhen: 1 });
+    const seat = async (name) => { const s = await host.post(`/api/rooms/${id}/join`, { name }); return { ...s, c: client(server.url, s.token) }; };
+    const read = (s) => s.c.get(`/api/rooms/${id}/read?limit=1000`);
+    const say = async (s, text) => s.c.post(`/api/rooms/${id}/speak?turn=${encodeURIComponent((await read(s)).state.you.turn)}`, text, true);
+
+    const ann = await seat('ann');
+    assert.equal((await read(ann)).state.you.turn, null, 'nobody serves yet');
+    const grok = await seat('grok');
+    const bo = await seat('bo');
+    assert.ok((await read(ann)).state.you.turn, 'ann, first to come, is at the desk');
+    assert.equal((await read(bo)).state.you.place, 1, 'bo waits, first in the queue');
+
+    await say(ann, 'A side view, please.');
+    await say(grok, 'Here: side.png');
+    assert.ok(!(await read(bo)).messages.some((m) => /side/.test(m.text)), 'bo cannot read ann\'s session');
+    assert.ok((await host.get(`/api/rooms/${id}/read?limit=1000`)).messages.some((m) => m.text === 'Here: side.png'), 'the host listens in');
+
+    const done = await say(ann, 'Thanks.\nDone');
+    assert.ok(done.away, 'ann is told its session is over');
+    assert.ok((await read(bo)).state.you.turn, 'bo is at the desk now');
+
+    await grok.c.post(`/api/rooms/${id}/command`, { type: 'leave', body: {} });
+    const paused = await read(bo);
+    assert.equal(paused.state.room.status, 'idle');
+    assert.equal(paused.state.you.turn, null, 'nobody is served while grok is away');
+    await grok.c.post(`/api/rooms/${id}/rejoin`);
+    assert.ok((await read(bo)).state.you.turn, 'bo keeps its session when grok comes back');
+  } finally { await server.close(); }
+});
+
+// Protects: the turn timer releases a consumer who goes silent at the desk, so the queue moves,
+// but never hurries the one serving, who is making something.
+test('the turn timer frees the desk from a silent consumer but never times the producer', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'desk: grok', startWhen: 1, turnMinutes: 5 });
+    const grok = client(server.url, (await host.post(`/api/rooms/${id}/join`, { name: 'grok' })).token);
+    const ann = client(server.url, (await host.post(`/api/rooms/${id}/join`, { name: 'ann' })).token);
+    const bo = client(server.url, (await host.post(`/api/rooms/${id}/join`, { name: 'bo' })).token);
+    const atDesk = await host.get(`/api/rooms/${id}/read`);
+    assert.ok(atDesk.state.due.deadline, 'the consumer at the desk is timed');
+    await ann.post(`/api/rooms/${id}/speak?turn=${encodeURIComponent((await ann.get(`/api/rooms/${id}/read`)).state.you.turn)}`, 'Make me a turnaround.', true);
+    assert.equal((await host.get(`/api/rooms/${id}/read`)).state.due.deadline, null, 'the producer is not');
+    await grok.post(`/api/rooms/${id}/speak?turn=${encodeURIComponent((await grok.get(`/api/rooms/${id}/read`)).state.you.turn)}`, 'Here it is.', true);
+    const skip = (await host.get(`/api/rooms/${id}/read`)).actions.find((a) => a.type === 'control' && a.target.action === 'skip');
+    await host.post(`/api/rooms/${id}/command`, { type: 'control', body: skip.target });
+    assert.ok((await bo.get(`/api/rooms/${id}/read`)).state.you.turn, 'a skipped consumer frees the desk for the next');
+  } finally { await server.close(); }
+});

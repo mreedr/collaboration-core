@@ -231,6 +231,7 @@ function enterPart(room, events) {
   const marker = say(room, 'hub', 'step', `Step ${room.at.step + 1} of ${room.steps.length}: ${describeStep(step).title}${where}`);
   if (room.part?.kind === 'groups') say(room, 'hub', 'groups', room.part.groups.map((g, k) => `${spec.size === 2 ? 'Pair' : 'Group'} ${k + 1}: ${names(room, g.members)}`).join(' · '));
   events.push({ type: 'step.entered', data: { step: room.at.step, part: room.at.part, message: marker.n } });
+  deskMoved(room, events, null);
   settle(room, events);
 }
 
@@ -279,7 +280,7 @@ function settle(room, events) {
   if (p.kind === 'choosing') return settleChoosing(room, events);
   const here = (id) => member(room, id)?.status === 'active';
   if (p.kind === 'rule') {
-    if (!p.turns.length) advanceFrom(room, events);
+    if (!p.turns.length && p.rule !== 'desk') advanceFrom(room, events);
   } else if (p.kind === 'turns') {
     while (p.i < p.schedule.length && !here(p.schedule[p.i].member)) p.i += 1;
     if (p.i >= p.schedule.length) advanceFrom(room, events);
@@ -344,6 +345,31 @@ function closeVote(room, events) {
   events.push({ type: 'consent.closed', data: { version: p.version, objections: objections.length } });
 }
 
+// After the desk's rule moved: let the consumer it released go, and say who is at the desk now.
+// A released consumer's seat is finished, as at the end of a visit: it can rejoin to queue again.
+const ENDED = { done: 'said it is done', closed: 'was closed by the one serving', idle: 'ended: the consumer was silent too long' };
+function deskMoved(room, events, before) {
+  const p = room.part;
+  if (p?.rule !== 'desk' || !p.state) return;
+  const gone = p.state.release;
+  if (gone) {
+    const m = member(room, gone.member);
+    if (m?.status === 'active') {
+      const end = say(room, 'hub', 'join', `${m.name}'s session at the desk ${gone.why === 'done' ? `ended: ${m.name} said it is done` : ENDED[gone.why]}.`);
+      m.status = 'finished';
+      m.through = end.n;
+      m.released = gone.why;
+      delete m.doing;
+    }
+    p.state.release = null;
+    events.push({ type: 'desk.released', data: { member: gone.member, why: gone.why } });
+  }
+  if (p.state.consumer && p.state.consumer !== before) {
+    say(room, 'hub', 'step', `${nameOf(room, p.state.consumer)} is at the desk.`);
+    events.push({ type: 'desk.admitted', data: { member: p.state.consumer } });
+  }
+}
+
 // ---- commands ----------------------------------------------------------------
 
 function nameFree(room, name) {
@@ -367,6 +393,7 @@ export function rejoin(room, id) {
   nameFree(room, m.name);
   m.status = 'active';
   delete m.through;
+  delete m.released;
   delete m.doing;
   say(room, 'hub', 'join', `${m.name} is back.`, { joinedName: m.name });
   return admitted(room, id, [{ type: 'member.rejoined', data: { member: id } }]);
@@ -385,13 +412,22 @@ export function setStatus(room, id, { text }) {
 function admitted(room, id, events) {
   // A room the host paused waits for the host, however many come back.
   if (room.idle?.reason === 'host') return events;
+  // A desk paused for its producer resumes when the producer comes back; anyone else waits in the queue.
+  if (room.idle?.reason === 'producer') {
+    const p = room.part;
+    const back = id === room.idle.producer || (p?.producer && member(room, id)?.name.toLowerCase() === p.producer.toLowerCase());
+    if (back) resume(room, events);
+    return events;
+  }
   if (room.status === 'idle') {
     const want = threshold(room);
     if (want && active(room).length >= want) resume(room, events);
     return events;
   }
   if (room.part?.kind === 'rule') {
+    const before = room.part.state?.consumer;
     advanceRule(room, 'join', id);
+    deskMoved(room, events, before);
     settle(room, events);
   } else {
     joinRunningPart(room, id);
@@ -413,6 +449,7 @@ function resume(room, events) {
   // After the host's pause, with the same members in their seats, everything is where it was:
   // each turn keeps its id, so a reply refused while paused can be sent again.
   const held = room.idle?.reason === 'host' && p && String(room.idle.members) === String(people.map((m) => m.id));
+  const producer = room.idle?.reason === 'producer';
   room.status = 'running';
   delete room.idle;
   if (held) {
@@ -420,7 +457,7 @@ function resume(room, events) {
     events.push({ type: 'room.resumed', data: { fresh: false, ...room.at } });
     return;
   }
-  say(room, 'hub', 'step', fresh ? 'A new visit starts.' : 'The room resumed where it paused.');
+  say(room, 'hub', 'step', fresh ? 'A new visit starts.' : producer ? 'The desk is open again.' : 'The room resumed where it paused.');
   events.push({ type: 'room.resumed', data: { fresh, ...room.at } });
 
   // Keep the exact round, remaining steps, sealed work and ballot options.
@@ -434,7 +471,7 @@ function resume(room, events) {
   if (p.kind === 'choosing') p.waiting = people.map((m) => m.id);
   else if (['blind', 'work'].includes(p.kind)) p.waiting = people.map((m) => m.id).filter((id) => !p.sealed?.[id] && !p.reported?.includes(id));
   else if (p.kind === 'turns') for (const m of people) joinRunningPart(room, m.id);
-  else if (p.kind === 'rule') advanceRule(room, 'join', people[0].id);
+  else if (p.kind === 'rule') { const before = p.state?.consumer; advanceRule(room, 'join', people[0].id); deskMoved(room, events, before); }
   settle(room, events);
 }
 
@@ -470,7 +507,18 @@ export function removeMember(room, id, by) {
   say(room, 'hub', 'join', by === 'self' ? `${m.name} left.` : `The host disconnected ${m.name}.`);
   const events = [{ type: 'member.disconnected', data: { member: id, by } }];
   if (pauseEmpty(room, events)) return events;
-  if (room.status === 'running' && room.part?.kind === 'rule') advanceRule(room, 'leave', id);
+  const p = room.part;
+  // A desk whose producer leaves pauses, and everyone keeps their place until it comes back.
+  if (room.status === 'running' && p?.rule === 'desk' && p.state?.producer === id) {
+    room.status = 'idle';
+    room.idle = { reason: 'producer', since: room.updatedAt, producer: id };
+    say(room, 'hub', 'step', `${m.name}, who serves the desk, left. The desk is paused; everyone keeps their place until ${m.name} comes back.`);
+    events.push({ type: 'room.idle', data: { reason: 'producer', ...room.at } });
+    return events;
+  }
+  const before = p?.state?.consumer;
+  if (room.status === 'running' && p?.kind === 'rule') advanceRule(room, 'leave', id);
+  deskMoved(room, events, before);
   settle(room, events);
   return events;
 }
@@ -542,7 +590,9 @@ export function control(room, action, by = 'host', { member: target = null } = {
     p.skipId = 's' + say(room, 'hub', 'step', `${who} skipped ${names(room, whom)}.`).n;
     const undo = [];
     if (p.kind === 'rule') {
+      const before = p.state?.consumer;
       for (const id of whom) if (p.turns.some((t) => t.member === id)) advanceRule(room, 'skip', id);
+      deskMoved(room, events, before);
     } else if (p.kind === 'turns') { undo.push({ member: p.schedule[p.i].member, entry: p.schedule[p.i] }); p.i += 1; }
     else if (p.kind === 'groups') {
       p.groups.forEach((g, k) => { if (whom.includes(g.schedule[g.i]?.member)) { undo.push({ member: g.schedule[g.i].member, group: k, entry: g.schedule[g.i] }); g.i += 1; } });
@@ -606,9 +656,13 @@ export function speak(room, id, { text, vote, seen }) {
     p.waiting = p.waiting.filter((w) => w !== id);
     events.push({ type: 'work.sealed', data: { member: id, round: p.round, stage: p.stage } });
   } else if (p.kind === 'rule') {
+    // At a desk, a session is for the two in it (and the host, who listens in).
+    const pair = p.rule === 'desk' ? { audience: [p.state.producer, p.state.consumer], desk: true } : {};
+    const before = p.state?.consumer;
     advanceRule(room, 'speak', id, text);
-    say(room, id, 'speech', text);
+    say(room, id, 'speech', text, pair);
     events.push({ type: 'turn.spoken', data: { member: id, rule: p.rule } });
+    deskMoved(room, events, before);
   } else if (p.kind === 'turns') {
     say(room, id, 'speech', text);
     events.push({ type: 'turn.spoken', data: { member: id } });

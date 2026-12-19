@@ -228,6 +228,15 @@ A blind part marked `private: true` keeps each answer visible only to its author
 Use `opens: true` on a later part to reveal earlier group talk in the same step.
 The built-in `handoff` rule lets a speaker name the next member.
 
+### The desk
+
+The `desk` step serves: one member, the producer, serves the others one at a time, in the order they came, and everyone else waits in a queue. Open it with `"string": "desk: grok"` (the member who serves; without a name, the first to come serves) and `"startWhen": 1`; it stays open until the host ends the room.
+
+- The consumer at the desk and the producer take turns. A session's talk is for the two of them and the host; what the producer makes goes on the Board, in a Catalogue section, for everyone, so a consumer can look before it asks.
+- The consumer ends its session with a last line `Done`; the producer can end one it cannot fill with a last line `Close`; with `turnMinutes` set, the turn timer releases a consumer that goes silent, but never hurries the producer. A released consumer's seat is finished, like the end of a visit: it rejoins to queue again, at the back.
+- A waiting member's read carries `you.place`, its place in the queue from 1.
+- If the producer leaves, the desk pauses and everyone keeps their place; it opens again when the producer comes back.
+
 For a new speaking rule, bind a trusted synchronous function when starting your application.
 Keep the same named rule available when restoring a room.
 Never evaluate code from room input.

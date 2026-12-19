@@ -28,6 +28,18 @@ export function due(room) {
     const progress = `${label} received · ${Object.keys(p.sealed).length} of ${active(room).length}`;
     return { members: [...p.waiting], frame: choiceFrame(p, room.structures), why: `${p.change ? 'Change vote · ' : ''}${p.round === 2 ? 'Revision · ' : ''}${progress}. Waiting on ${names(room, p.waiting)}.` };
   }
+  if (p.kind === 'rule' && p.rule === 'desk') {
+    const st = p.state ?? {};
+    const producer = st.producer ? nameOf(room, st.producer) : p.producer;
+    const members = p.turns.map((t) => t.member);
+    const frames = Object.fromEntries(p.turns.map((t) => [t.member, t.frame]));
+    const queue = st.queue?.length ? ` ${st.queue.length} waiting: ${names(room, st.queue)}.` : ' Nobody is waiting.';
+    const why = !st.producer ? `Waiting for ${producer ?? 'someone to serve'} to come to the desk.${queue}`
+      : !st.consumer ? 'The desk is free; nobody is waiting.'
+      : `${nameOf(room, st.consumer)} is at the desk with ${producer}; waiting on ${nameOf(room, members[0])}.${queue}`;
+    // The one serving is making something: the turn timer does not hurry it.
+    return { members, frames, why, producing: members[0] === st.producer };
+  }
   if (p.kind === 'rule') {
     const members = p.turns.map((t) => t.member);
     const frames = Object.fromEntries(p.turns.map((t) => [t.member, p.frame + '\n' + t.frame]));
@@ -105,5 +117,5 @@ export function deadline(room) {
   const limit = room.settings.turnMinutes;
   if (!limit || room.status !== 'running' || room.dueSince == null) return null;
   const d = due(room);
-  return d.members.length && !d.drafting && !d.working ? room.dueSince + limit * 60000 : null;
+  return d.members.length && !d.drafting && !d.working && !d.producing ? room.dueSince + limit * 60000 : null;
 }

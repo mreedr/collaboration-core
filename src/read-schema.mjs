@@ -15,6 +15,8 @@
 // 5: notes and sketches carry key; you.changes; Board messages carry by.
 // 6: a link's message names the two items it joins in ends, [from, to]. From 0.7.0 to 0.7.2 it
 //    carried them as from and to, and so showed the link's first item as its sender.
+// 7: the desk step: you.place is a member's place in the desk's queue (from 1), or null; a desk
+//    session's talk is scope private, for the two in it and the host.
 
 import { READ_VERSION } from './read.mjs';
 
@@ -51,7 +53,7 @@ const state = obj({
     createdAt: num, updatedAt: num, visit: int,
     settings: obj({ formatChanges: { enum: ['host', 'group'] }, turnMinutes: nullable(num), startWhen: nullable(int), persistent: bool, continuous: bool }),
   }),
-  you: obj({ id: str, name: str, host: bool, turn: nullable(str), frame: nullable(str),
+  you: obj({ id: str, name: str, host: bool, turn: nullable(str), frame: nullable(str), place: nullable(int),
     steers: { type: 'array', items: obj({ n: int, text: str, at: num }) },
     changes: { type: 'array', items: obj({ n: int, text: str }) } }),
   due: obj({

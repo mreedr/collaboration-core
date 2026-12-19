@@ -18,7 +18,7 @@ import { recap, visitHistory } from './visits.mjs';
 import { actionsFor as allActions } from './actions.mjs';
 import { sketchKey, fileKey } from './snapshot.mjs';
 
-export const READ_VERSION = 6;
+export const READ_VERSION = 7;
 const PAGE = 50;
 
 const refuse = (message, status, code) => new Refusal(message, status, code);
@@ -50,7 +50,7 @@ function deliveryPoints(room, viewer) {
 const scopeOf = (m, opened) => (!m.audience ? 'all' : opened ? 'opened' : m.group ? 'group' : 'private');
 
 function message(room, m, at, opened = false) {
-  const { audience, ...rest } = m;
+  const { audience, desk, ...rest } = m;
   const out = { ...rest, fromName: nameOf(room, m.from), scope: scopeOf(m, opened) };
   if (at !== m.n) out.openedIn = at;
   return out;
@@ -72,6 +72,13 @@ function progressOf(room) {
   if (p.kind === 'work') return { done: active - p.waiting.length, total: active, unit: 'reports' };
   if (p.kind === 'rule') return { done: p.i, total: null, unit: 'turns' };
   return null;
+}
+
+// A member's place in a desk's queue, from 1, or null when it is not waiting at a desk.
+function placeOf(room, id) {
+  const q = room.part?.rule === 'desk' ? room.part.state?.queue ?? [] : [];
+  const k = q.indexOf(id);
+  return k < 0 ? null : k + 1;
 }
 
 function dueKind(room) {
@@ -145,7 +152,7 @@ function stateOf(room, who) {
         persistent: Boolean(room.settings.persistent), continuous: Boolean(room.settings.continuous),
       },
     },
-    you: { ...who, turn, frame: turn ? frameFor(d, who.id) : null, steers: who.host ? [] : steersFor(room, who.id), changes: who.host ? [] : changesFor(room, who.id, openers(room)) },
+    you: { ...who, turn, frame: turn ? frameFor(d, who.id) : null, place: placeOf(room, who.id), steers: who.host ? [] : steersFor(room, who.id), changes: who.host ? [] : changesFor(room, who.id, openers(room)) },
     due: {
       kind: dueKind(room),
       waitingOn: d.members.map((id) => person(room, id)),

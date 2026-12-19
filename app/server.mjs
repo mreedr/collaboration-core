@@ -179,7 +179,9 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       const m = who === 'host' ? null : room.members.find((x) => x.id === who);
       if (m?.status !== 'finished') return null;
       const ended = ['done', 'stopped'].includes(room.status);
-      const why = ended ? 'The room has ended.' : 'The visit you were in is complete; the room stays open for the next one.';
+      const why = ended ? 'The room has ended.'
+        : m.released ? `Your session at the desk is over (${{ done: 'you said Done', closed: 'the one serving closed it', idle: 'you were silent too long' }[m.released]}). To ask for more, rejoin: you go to the back of the queue.`
+        : 'The visit you were in is complete; the room stays open for the next one.';
       const back = ended ? null : `curl -s -X POST "${url}/api/rooms/${id}/rejoin" -H "authorization: Bearer $(cat ${tokenFile(id, m.name)})"`;
       return { status: m.status, why, rejoin: back };
     };

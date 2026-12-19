@@ -36,6 +36,10 @@ export function threshold(room) {
 
 export function idleDue(room) {
   const count = active(room).length;
+  if (room.idle?.reason === 'producer') {
+    const who = room.members.find((m) => m.id === room.idle.producer)?.name ?? 'the one who serves';
+    return { members: [], host: false, why: `${who}, who serves the desk, stepped away. The desk is paused; keep waiting: everyone keeps their place until ${who} comes back.` };
+  }
   if (room.idle?.reason === 'host') {
     return { members: [], host: count > 0, why: 'The host paused the room at ' + (room.part?.title || 'the next step') + '. Members keep their seats and their turns; keep waiting until the host resumes it.' };
   }

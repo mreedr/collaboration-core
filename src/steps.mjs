@@ -34,6 +34,13 @@ export const STEPS = [
     parts: () => [{ title: 'Pass the floor', kind: 'rule', rule: 'handoff', frame: 'Respond to the topic.' }],
   },
   {
+    // A room that serves: one producer, one consumer at a time, the rest in a queue.
+    key: 'desk', names: ['desk', 'queue', 'service desk', 'one at a time'], title: 'Desk', structure: 'Desk',
+    means: 'One member serves the others one at a time, in the order they come; the rest wait in a queue. Each session is between the two of them; what is made goes in the Board\'s Catalogue for all. Name who serves, as in  desk: grok.',
+    serves: true,
+    parts: (s) => [{ title: 'At the desk', kind: 'rule', rule: 'desk', producer: s.producer ?? null, frame: 'Take your turn at the desk.' }],
+  },
+  {
     key: 'draw', names: ['drawing together'], title: 'Drawing Together', structure: 'Drawing Together',
     means: 'Use simple symbols to tell a story on the Board, then hear how someone else reads it.',
     parts: () => [
@@ -305,14 +312,18 @@ export function parseString(text, custom = []) {
     const lower = named.map((x) => x.toLowerCase());
     let drafter = null;
     let order = null;
+    let producer = null;
     if (!named.length) { /* nothing named */ }
-    else if (def.drafter) {
+    else if (def.serves) {
+      if (named.length > 1) errors.push({ line: i + 1, error: `${def.title} names one member who serves.` });
+      else producer = named[0];
+    } else if (def.drafter) {
       if (named.length > 1) errors.push({ line: i + 1, error: `${def.title} names one drafter.` });
       else drafter = named[0];
     } else if (!orderable(def)) errors.push({ line: i + 1, error: `${def.title} has no drafter or speaking order to name.` });
     else if (new Set(lower).size !== lower.length) errors.push({ line: i + 1, error: 'Name each member once in a speaking order.' });
     else order = named;
-    steps.push({ key: def.key, ...(definition && { definition }), rounds, drafter, ...(order && { order }) });
+    steps.push({ key: def.key, ...(definition && { definition }), rounds, drafter, ...(order && { order }), ...(producer && { producer }) });
   });
   if (!steps.length && !errors.length) errors.push({ line: 0, error: 'The string has no steps. Give the steps one per line, as in "critique\\nfinal by consent".' });
   return { steps, errors };
@@ -321,7 +332,7 @@ export function parseString(text, custom = []) {
 export function stringOf(steps) {
   return steps.map((s) => {
     const def = definitionOf(s);
-    const named = s.drafter ? [s.drafter] : s.order ?? [];
+    const named = s.drafter ? [s.drafter] : s.producer ? [s.producer] : s.order ?? [];
     return `${def.names[0]}${def.rounds && s.rounds > 1 ? `, ${s.rounds} rounds` : ''}${named.length ? `: ${named.join(', ')}` : ''}`;
   }).join('\n');
 }
@@ -339,7 +350,7 @@ export function describeStep(step) {
   const kinds = new Set(parts.map((p) => p.kind));
   return {
     key: def.key,
-    title: def.title + (def.rounds && step.rounds > 1 ? `, ${step.rounds} rounds` : '') + (step.drafter ? ` · ${step.drafter} drafts` : '') + (step.order ? ` · ${step.order.join(', ')} first` : ''),
+    title: def.title + (def.rounds && step.rounds > 1 ? `, ${step.rounds} rounds` : '') + (step.drafter ? ` · ${step.drafter} drafts` : '') + (step.producer ? ` · ${step.producer} serves` : '') + (step.order ? ` · ${step.order.join(', ')} first` : ''),
     structure: def.structure,
     link: def.link ?? null,
     source: def.link?.includes('sociocracy30') ? 'Sociocracy 3.0' : def.link ? 'Liberating Structures' : null,
@@ -349,8 +360,9 @@ export function describeStep(step) {
       : kinds.has('rule') ? def.means : kinds.has('groups') ? 'Each on their own, then in pairs, then in fours, then everyone.' : kinds.has('consent')
       ? `${step.drafter ? step.drafter : 'The first member'} drafts; every other member consents or objects; the host accepts.`
       : def.schedule ? 'Everyone, each taking a turn as the client.' : kinds.has('work') ? 'Everyone at once, each reporting when their part is done.' : kinds.has('blind') ? 'Everyone at once, then everyone in turn.' : 'Everyone, in the order they joined.',
-    hidden: step.definition ? 'Sealed replies open together unless marked private. Group talk opens at the next reveal or at completion.'
+    hidden: def.key === 'desk' ? 'Each session is for the two in it and the host; what is made goes in the Board\'s Catalogue for all.'
+      : step.definition ? 'Sealed replies open together unless marked private. Group talk opens at the next reveal or at completion.'
       : kinds.has('groups') ? 'Part 1 stays sealed. What pairs and fours say is for that group until All opens it; the host can listen in.' : kinds.has('blind') ? 'Each answer stays sealed, from members and host alike, until everyone is in.' : 'Nothing.',
-    unlocks: kinds.has('consent') ? 'The host accepts the draft.' : kinds.has('work') ? 'Everyone has reported, in every round.' : kinds.has('blind') && parts.length === 1 ? 'Everyone is in.' : 'Every turn is spoken.',
+    unlocks: def.key === 'desk' ? 'The desk stays open until the host ends the room.' : kinds.has('consent') ? 'The host accepts the draft.' : kinds.has('work') ? 'Everyone has reported, in every round.' : kinds.has('blind') && parts.length === 1 ? 'Everyone is in.' : 'Every turn is spoken.',
   };
 }
