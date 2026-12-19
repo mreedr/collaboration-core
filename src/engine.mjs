@@ -547,6 +547,18 @@ export function control(room, action, by = 'host', { member: target = null } = {
     room.idle = { reason: 'host', since: room.updatedAt, members: active(room).map((m) => m.id) };
     say(room, 'hub', 'step', 'The host paused the room. Members keep their seats and their turns until the host resumes it.');
     events.push({ type: 'room.idle', data: { reason: 'host', ...room.at } });
+  } else if (action === 'close') {
+    // The desk closes for now: every seat is finished, the Board and Catalogue stay, and the desk opens
+    // again when the one who serves comes back, by rejoining its seat or joining under its name.
+    if (p?.kind !== 'rule' || p.rule !== 'desk' || !['running', 'idle'].includes(room.status)) throw new Refusal('Only an open desk can close.');
+    const serves = p.producer ?? (p.state?.producer && nameOf(room, p.state.producer)) ?? 'the one who serves';
+    for (const m of active(room)) { m.status = 'finished'; m.through = room.messages.length; delete m.doing; }
+    p.state = { ...(p.state ?? {}), queue: [], consumer: null, floor: null, release: null };
+    p.turns = [];
+    room.status = 'idle';
+    room.idle = { reason: 'producer', since: room.updatedAt, producer: p.state.producer ?? null, closed: true };
+    say(room, 'hub', 'step', `The host closed the desk for now. Its Board and Catalogue stay. It opens again when ${serves} comes back to serve.`);
+    events.push({ type: 'room.idle', data: { reason: 'producer', closed: true, ...room.at } });
   } else if (action === 'start' && room.status === 'idle') {
     resume(room, events);
   } else if (action === 'start') {

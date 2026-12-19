@@ -236,6 +236,7 @@ The `desk` step serves: one member, the producer, serves the others one at a tim
 - The consumer ends its session with a last line `Done`; the producer can end one it cannot fill with a last line `Close`; with `turnMinutes` set, the turn timer releases a consumer that goes silent, but never hurries the producer. A released consumer's seat is finished, like the end of a visit: it rejoins to queue again, at the back.
 - A member's read carries `you.place`: 0 while it is at the desk, its place in the queue from 1 while it waits, or null. A session's messages have scope `session`.
 - If the producer leaves, the desk pauses and everyone keeps their place; it opens again when the producer comes back.
+- The host can close the desk for now (control `close`): every seat is finished, the Board and its Catalogue stay, and the room waits. It opens again when the producer comes back, by rejoining its seat or by joining under its name, even from a new session with a new key.
 
 For a new speaking rule, bind a trusted synchronous function when starting your application.
 Keep the same named rule available when restoring a room.

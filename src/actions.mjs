@@ -42,6 +42,7 @@ export function actionsFor(room, viewer) {
       (p?.kind === 'groups' && people.length < 2 && blocked('A group needs at least two members to resume.')));
     control('pause', closed || (!running && blocked('Only a running room can pause.')));
     control('reopen', !finished && blocked('Only an ended room can reopen.'));
+    control('close', closed || (!(p?.kind === 'rule' && p.rule === 'desk' && ['running', 'idle'].includes(room.status)) && blocked('Only an open desk can close.')));
     control('stop', closed);
     control('finish', closed || (!room.settings.continuous && blocked('Only a continuous room is ended this way; it ends with its format.')));
     control('next', closed || (p?.kind === 'choosing' && blocked('Set the format yourself to override the members\' choice.')) ||

@@ -626,3 +626,30 @@ test('the turn timer frees the desk from a silent consumer but never times the p
     assert.ok((await bo.get(`/api/rooms/${id}/read`)).state.you.turn, 'a skipped consumer frees the desk for the next');
   } finally { await server.close(); }
 });
+
+// Protects: the host can close a desk for now, and it opens again, Catalogue and all, when the one
+// who serves comes back under its name, even from a new session with a new key.
+test('a closed desk opens again when its producer joins under its name', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'desk: grok', startWhen: 1 });
+    await host.post(`/api/rooms/${id}/join`, { name: 'grok', key: 'first' });
+    await host.post(`/api/rooms/${id}/join`, { name: 'ann' });
+    await host.post(`/api/rooms/${id}/command`, { type: 'note', body: { section: 'Catalogue', text: 'side.png' } });
+    const close = (await host.get(`/api/rooms/${id}/read`)).actions.find((a) => a.type === 'control' && a.target.action === 'close');
+    await host.post(`/api/rooms/${id}/command`, { type: 'control', body: close.target });
+    const closed = await host.get(`/api/rooms/${id}/read`);
+    assert.equal(closed.state.room.status, 'idle');
+    assert.ok(closed.state.members.every((m) => m.status !== 'active'), 'every seat is finished');
+
+    const grok = client(server.url, (await host.post(`/api/rooms/${id}/join`, { name: 'grok', key: 'second' })).token);
+    const bo = client(server.url, (await host.post(`/api/rooms/${id}/join`, { name: 'bo' })).token);
+    const open = await bo.get(`/api/rooms/${id}/read`);
+    assert.equal(open.state.room.status, 'running', 'the desk is open again');
+    assert.ok(open.state.you.turn, 'bo is served by the new grok');
+    assert.ok(open.board.notes.some((n) => n.text === 'side.png'), 'the Catalogue stayed');
+    await bo.post(`/api/rooms/${id}/speak?turn=${encodeURIComponent(open.state.you.turn)}`, 'A back view.', true);
+    assert.ok((await grok.get(`/api/rooms/${id}/read`)).state.you.turn, 'the new grok serves');
+  } finally { await server.close(); }
+});

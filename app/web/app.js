@@ -447,7 +447,7 @@ async function reseat(id, m) {
 }
 
 const CONTROL = {
-  start: 'Start', pause: 'Pause', next: 'Next step', more: 'One more round', unskip: 'Undo skip', finish: 'Finish the room', stop: 'Stop', reopen: 'Reopen',
+  start: 'Start', pause: 'Pause', next: 'Next step', more: 'One more round', unskip: 'Undo skip', finish: 'Finish the room', stop: 'Stop', reopen: 'Reopen', close: 'Close the desk',
 };
 
 function controls(room, offered, send) {
