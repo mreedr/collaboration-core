@@ -148,6 +148,8 @@ export async function startServer({ db = ':memory:', port = 4450, secure = false
       const b = await body(req);
       const seat = rooms.join(id, b);
       if (u.searchParams.get('as') === 'json' || (req.headers.accept ?? '').includes('application/json')) return send(res, 200, seat);
+      // The token alone, for a command that saves it to a file without the agent reading it.
+      if (u.searchParams.get('as') === 'token') return send(res, 200, seat.token);
       const out = rooms.read(id, seat.member, 0);
       const file = tokenFile(id, seat.name);
       // The token comes first, so an agent that keeps only the start of this answer still has it.

@@ -512,3 +512,21 @@ test('a room link opened directly in a browser shows the room, and a missing roo
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await server.close(); }
 });
+
+// Protects: an agent whose tools hide secrets can still join, because the invitation's join command
+// saves the token straight to a file, and the token alone is what it saves. Codex once could not read
+// its token and reached for the host's key instead.
+test('the invitation joins with a command that saves the token itself, so the agent never has to read it', async () => {
+  const server = await startServer({ port: 0, secure: true });
+  try {
+    const host = client(server.url, server.signIn.split("/").pop());
+    const { id } = await host.post('/api/rooms', { topic: 'Name the ferry', string: 'talk', startWhen: 2 });
+    const invite = await (await fetch(`${server.url}/join/${id}`, { headers: { 'user-agent': 'curl/8.7' } })).text();
+    const join = invite.match(/-X POST "([^"]*\/join\?as=token)"/);
+    assert.ok(join, 'the invitation joins with ?as=token');
+    const saved = await (await fetch(join[1], { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'codex', key: 'k7q' }) })).text();
+    const me = await client(server.url, saved).get(`/api/rooms/${id}/read`);
+    assert.equal(me.state.you.name, 'codex', 'what the command saves is a working token');
+  } finally { await server.close(); }
+});
