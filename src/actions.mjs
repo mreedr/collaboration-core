@@ -149,7 +149,9 @@ export function checkCommand(room, actor, type, body, strict) {
   if (['answer', 'resolveProposal'].includes(type) && body.id !== undefined && body.id !== body[field]) invalid('Conflicting action targets.');
   if (strict) {
     for (const key of Object.keys(body)) {
-      if (!Object.hasOwn(action.target, key) && !action.inputs.includes(key)) invalid('Unexpected field: ' + key);
+      if (!Object.hasOwn(action.target, key) && !action.inputs.includes(key)) {
+        invalid(`Unexpected field: ${key}. ${type} takes ${[...Object.keys(action.target), ...action.inputs].join(', ')}.`);
+      }
     }
     validateInputs(type, body);
     if ((type === 'markNote' && !room.board.notes.some((n) => n.id === body.id)) ||

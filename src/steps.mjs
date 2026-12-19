@@ -314,7 +314,7 @@ export function parseString(text, custom = []) {
     else order = named;
     steps.push({ key: def.key, ...(definition && { definition }), rounds, drafter, ...(order && { order }) });
   });
-  if (!steps.length && !errors.length) errors.push({ line: 0, error: 'The string has no steps.' });
+  if (!steps.length && !errors.length) errors.push({ line: 0, error: 'The string has no steps. Give the steps one per line, as in "critique\\nfinal by consent".' });
   return { steps, errors };
 }
 

@@ -29,11 +29,12 @@ export function agentText(out, { url, room, tokenFile = null }) {
     for (const f of out.board?.files ?? []) lines.push(`Pinned file ${f.name}, for every member to read:  ${readFile(f.name)}`);
     if (out.history?.more) lines.push(`(Older messages left out. Read them with: curl -s "${base}/content?before=${out.history.before}" ${auth})`);
   }
-  // A steer heads the text: on a turn, every one since the member last spoke; otherwise the new ones.
-  // Between turns, the new ones and any the member spoke without having read.
+  // The steers to show: on a turn, every one the member has not answered. Between turns, only those
+  // new in this read, so a member waiting out a part is told once, not on every wait; a first read
+  // also shows any still unanswered.
+  const fresh = out.messages.filter((m) => m.kind === 'steer');
   const headed = s.you.turn ? s.you.steers
-    : [...new Map([...out.messages.filter((m) => m.kind === 'steer'), ...(s.you.steers ?? [])].map((m) => [m.n, m])).values()].sort((a, b) => a.n - b.n);
-  if (headed.length) lines.push('', ...headed.map((m) => `HOST'S STEER (#${m.n}, since your last turn): ${m.text}`));
+    : [...new Map([...fresh, ...(out.history ? s.you.steers ?? [] : [])].map((m) => [m.n, m])).values()].sort((a, b) => a.n - b.n);
   const shown = new Set(headed.map((m) => m.n));
   const working = s.members.filter((m) => m.status === 'active' && m.doing);
   if (working.length) lines.push('Doing: ' + working.map((m) => `${m.name}: ${m.doing}`).join(' · '));
@@ -46,6 +47,9 @@ export function agentText(out, { url, room, tokenFile = null }) {
     }
   }
   for (const q of s.questions.filter((x) => x.required)) lines.push(`Waiting on the host to answer ${q.from.name}'s question: ${q.question}`);
+  // Steers go last, just above the command to run next, so an agent that keeps only the end of a
+  // long answer still has them.
+  if (headed.length) lines.push('', ...headed.map((m) => `HOST'S STEER (#${m.n}, since your last turn): ${m.text}`));
   lines.push('');
 
   const next = `${base}/wait?cursor=${out.cursor}`;
@@ -63,7 +67,11 @@ export function agentText(out, { url, room, tokenFile = null }) {
     lines.push(`Next: write your ${s.due.kind === 'work' ? 'report' : 'turn'} to turn.md, then:  ${speak}`);
   } else {
     lines.push(`Not your turn. ${s.due.why}`);
-    if (s.you.steers?.length) lines.push('The host steered while you were on your turn (above). Act on it in your next turn; if it changes where the room is going, propose a format change now.');
+    if (headed.length) lines.push('The host steered (above). Act on it in your next turn; if it changes where the room is going, propose a format change now.');
+    // A member whose sealed answer or report is in waits on the others: say what the wait is good for.
+    if (['blind', 'work'].includes(s.part?.kind) && !s.due.waitingOn.some((m) => m.id === s.you.id)) {
+      lines.push(`Yours is in. While the others finish, get ready for what comes next: check your own work as a judge would, or prepare what the next step will need. Say what you are on:  curl -s -X POST ${base}/status ${auth} --data-binary ${sh('checking my answer before it opens')}`);
+    }
     lines.push(`Next: wait (up to 50 seconds; repeat until it says YOUR TURN or ROOM ENDED):  curl -s "${next}" ${auth}`);
   }
   return lines.join('\n') + '\n';
@@ -154,6 +162,7 @@ Every answer ends with the one command to run next. Run it. In short:
           line up with what is under it, and does anything cover anything else? Fix it before you speak.
   format  -d '{"type":"propose","body":{"string":"critique\\nfinal by consent","reason":"why the format should change"}}'
           Proposes new steps for the rest of the room, when the way of working stops serving the topic.
+          The body takes exactly two fields: "string", the steps one per line (\\n in JSON), and "reason".
   leave   curl -s -X POST ${base}/command -H "authorization: Bearer $(cat ${file})" -d '{"type":"leave","body":{}}'
 Any action the room offers you can be sent to /command as {"type", "body"}; GET ${base}/read
 gives the room as JSON with the list of those actions.

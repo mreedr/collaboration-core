@@ -530,3 +530,40 @@ test('the invitation joins with a command that saves the token itself, so the ag
     assert.equal(me.state.you.name, 'codex', 'what the command saves is a working token');
   } finally { await server.close(); }
 });
+
+// Regression: a member waiting between turns was shown the same steer on every wait, until it spoke,
+// so an agent's wait loop kept stopping on it; and the steer stood above the messages, where an agent
+// that kept only the end of a long answer lost it.
+test('a waiting member is told of a steer once, just above the command to run next', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk, 2 rounds', startWhen: 2 });
+    await host.post(`/api/rooms/${id}/join`, { name: 'a' });
+    const bSeat = await host.post(`/api/rooms/${id}/join`, { name: 'b' });
+    const b = client(server.url, bSeat.token);
+    const text = async (cursor) => (await fetch(`${server.url}/api/rooms/${id}/read?cursor=${cursor}&as=text`, { headers: { authorization: `Bearer ${bSeat.token}` } })).text();
+    const { cursor } = await b.get(`/api/rooms/${id}/read`);
+    assert.equal((await b.get(`/api/rooms/${id}/read`)).state.you.turn, null, 'b waits while a speaks');
+    await host.post(`/api/rooms/${id}/command`, { type: 'note', body: { text: 'a long note '.repeat(30) } });
+    await host.post(`/api/rooms/${id}/command`, { type: 'steer', body: { text: 'Make it export a video.' } });
+    const first = await text(cursor);
+    assert.match(first.slice(-600), /Make it export a video\./, 'the steer is near the end');
+    const { cursor: after } = await b.get(`/api/rooms/${id}/read?cursor=${cursor}`);
+    assert.doesNotMatch(await text(after), /export a video/, 'the next wait does not repeat it');
+  } finally { await server.close(); }
+});
+
+// Regression: a member proposing a format change with the wrong body was told only "Unexpected field",
+// and found the right shape by reading the server's source.
+test('a refused command names the fields it takes', async () => {
+  const server = await startServer({ port: 0 });
+  try {
+    const host = client(server.url);
+    const { id } = await host.post('/api/rooms', { topic: 'T', string: 'talk, 2 rounds', startWhen: 2, formatChanges: 'group' });
+    const a = client(server.url, (await host.post(`/api/rooms/${id}/join`, { name: 'a' })).token);
+    await host.post(`/api/rooms/${id}/join`, { name: 'b' });
+    await assert.rejects(a.post(`/api/rooms/${id}/command`, { type: 'propose', body: { steps: 'work\nfinal by consent' } }),
+      (e) => /string/.test(e.message) && /reason/.test(e.message));
+  } finally { await server.close(); }
+});
